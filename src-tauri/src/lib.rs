@@ -55,16 +55,21 @@ pub fn run() {
                 old_lock: home.join(".local/state/agent-setup/session-sync.lock"),
                 claude_projects: home.join(".claude/projects"),
             };
+            let data_dir = app.path().data_dir().expect("resolve data dir");
+            let local_data_dir = app.path().local_data_dir().expect("resolve local data dir");
+            let default_root = state::default_claude_root(
+                &data_dir,
+                &app.path().config_dir().expect("resolve config dir"),
+                &local_data_dir,
+            );
             app.manage(AppState {
                 settings: Mutex::new(settings.clone()),
                 settings_path,
                 accounts_path: config.join("accounts.json"),
                 paths,
                 config_dir: claude_config.clone(),
-                default_root: state::default_claude_root(
-                    &app.path().data_dir().expect("resolve data dir"),
-                    &app.path().config_dir().expect("resolve config dir"),
-                ),
+                accounts_dir: claude::manage::accounts_dir(std::env::consts::OS, &default_root, &home),
+                default_root,
                 runner: Default::default(),
                 wake: Default::default(),
                 load_warning: Mutex::new(load_warning),
@@ -93,6 +98,9 @@ pub fn run() {
                 old_state_dir: &home.join(".local/state/agent-setup"),
                 paths: &state.paths,
                 default_root: &state.default_root,
+                accounts_dir: &state.accounts_dir,
+                roaming: &data_dir,
+                local: &local_data_dir,
                 agent_setup_accounts: agent_setup.as_deref(),
                 now_ms: state::now_ms(),
             });

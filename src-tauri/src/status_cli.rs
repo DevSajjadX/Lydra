@@ -2,6 +2,7 @@
 //! Read-only by design: it takes no sync lock and writes no file. No tokens, no network.
 use crate::claude::accounts;
 use crate::claude::limits::LimitRow;
+use crate::claude::manage::accounts_dir;
 use crate::claude::process::ProcessSource;
 use crate::claude::runctl::State;
 use crate::claude::status::{self, AccountStatus, StatusInput};
@@ -19,36 +20,39 @@ pub struct Dirs {
     /// `$CLAUDE_CONFIG_DIR` or `~/.claude`.
     pub claude_config: PathBuf,
     pub default_root: PathBuf,
+    pub accounts_dir: PathBuf,
 }
 
 /// Mirrors the paths Tauri's resolver gives the app (`app_config_dir`, `app_data_dir`, `data_dir`, `config_dir`).
 /// `os` is `std::env::consts::OS`; `get` reads an environment variable.
 pub fn dirs(os: &str, get: &dyn Fn(&str) -> Option<String>) -> Option<Dirs> {
     let var = |k: &str| get(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let (home, config_base, data_base) = match os {
+    let (home, config_base, data_base, local_base) = match os {
         "windows" => {
             let roaming = var("APPDATA")?;
-            (var("USERPROFILE")?, roaming.clone(), roaming)
+            (var("USERPROFILE")?, roaming.clone(), roaming, var("LOCALAPPDATA")?)
         }
         "macos" => {
             let home = var("HOME")?;
             let support = home.join("Library/Application Support");
-            (home, support.clone(), support)
+            (home, support.clone(), support.clone(), support)
         }
         _ => {
             let home = var("HOME")?;
             let config = var("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config"));
             let data = var("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share"));
-            (home, config, data)
+            (home, config, data.clone(), data)
         }
     };
     let claude_config =
         crate::claude::limits::config_dir(get("CLAUDE_CONFIG_DIR").as_deref(), &home);
+    let default_root = state::default_claude_root(&data_base, &config_base, &local_base);
     Some(Dirs {
         accounts_file: config_base.join(IDENTIFIER).join("accounts.json"),
         state_file: data_base.join(IDENTIFIER).join("state.json"),
         claude_config,
-        default_root: state::default_claude_root(&data_base, &config_base),
+        accounts_dir: accounts_dir(os, &default_root, &home),
+        default_root,
     })
 }
 
@@ -129,6 +133,7 @@ pub fn run(json: bool, d: &Dirs, now_ms: i64, procs: &dyn ProcessSource) -> (Str
             accounts: &accts,
             config_dir: &d.claude_config,
             default_root: &d.default_root,
+            accounts_dir: &d.accounts_dir,
             now_ms,
             state: &st,
         },
@@ -291,6 +296,7 @@ mod tests {
             state_file: t.path().join("state.json"),
             claude_config: t.path().join("cfg"),
             default_root: t.path().join("default"),
+            accounts_dir: t.path().to_path_buf(),
         };
         let (out, err, code) = run(false, &d, NOW, &NoProcs);
         assert_eq!((out.as_str(), code), ("", 1));
@@ -340,6 +346,7 @@ mod tests {
             state_file: p.join("app/state.json"),
             claude_config: p.join("cfg"),
             default_root: p.join("default"),
+            accounts_dir: p.to_path_buf(),
         };
         accounts::save(&d.accounts_file, &accts).unwrap();
         let snapshot = |dir: &std::path::Path| {

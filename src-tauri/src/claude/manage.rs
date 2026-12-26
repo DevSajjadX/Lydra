@@ -40,17 +40,62 @@ pub fn unique_id(base: &str, existing: &[Account]) -> String {
         .expect("an unbounded range has a free id")
 }
 
-/// `<parent of the default root>/Claude-<id>`: next to Claude's own folder (macOS: `~/Library/Application Support`).
-pub fn data_dir_for(default_root: &Path, id: &str) -> PathBuf {
-    default_root
-        .parent()
-        .unwrap_or(default_root)
-        .join(format!("Claude-{id}"))
+/// Where Lydra creates account folders. `os` is `std::env::consts::OS`.
+/// Windows: `<home>/.lydra`, because Windows sends what the packaged Claude writes under `AppData` to a private copy
+/// that Lydra does not see. Elsewhere: next to Claude's own folder (macOS: `~/Library/Application Support`).
+pub fn accounts_dir(os: &str, default_root: &Path, home: &Path) -> PathBuf {
+    if os == "windows" {
+        home.join(".lydra")
+    } else {
+        default_root.parent().unwrap_or(default_root).to_path_buf()
+    }
+}
+
+/// `<accounts_dir>/Claude-<id>`.
+pub fn data_dir_for(accounts_dir: &Path, id: &str) -> PathBuf {
+    accounts_dir.join(format!("Claude-{id}"))
+}
+
+/// Windows: Lydra 0.7.0 stored folders that Claude does not use. Repoints an entry on one of Claude's default folders
+/// to `default_root`, and one at the old `<roaming>/Claude-<id>` to `accounts_dir`. An entry whose folder holds a
+/// profile (`config.json`) stays, and so does a folder Lydra did not choose. Returns true when it changed an entry.
+pub fn repair_windows_dirs(
+    accounts: &mut [Account],
+    roaming: &Path,
+    local: &Path,
+    default_root: &Path,
+    accounts_dir: &Path,
+) -> bool {
+    let claude_roots = crate::state::windows_claude_roots(roaming, local);
+    let same = |a: &Path, b: &Path| real_path(a) == real_path(b);
+    let mut changed = false;
+    for a in accounts {
+        if a.data_dir.join("config.json").is_file() {
+            continue;
+        }
+        let to = if claude_roots.iter().any(|r| same(r, &a.data_dir)) {
+            default_root.to_path_buf()
+        } else if same(&a.data_dir, &data_dir_for(roaming, &a.id)) {
+            let to = data_dir_for(accounts_dir, &a.id);
+            // Without its new folder the entry stays; the next start tries again.
+            if std::fs::create_dir_all(&to).is_err() {
+                continue;
+            }
+            to
+        } else {
+            continue;
+        };
+        if !same(&to, &a.data_dir) {
+            a.data_dir = to;
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// A data folder Lydra created: exactly where `add_account` puts it. One rule for the status flag and the removal.
-pub fn is_lydra_folder(a: &Account, default_root: &Path) -> bool {
-    real_path(&a.data_dir) == real_path(&data_dir_for(default_root, &a.id))
+pub fn is_lydra_folder(a: &Account, accounts_dir: &Path, default_root: &Path) -> bool {
+    real_path(&a.data_dir) == real_path(&data_dir_for(accounts_dir, &a.id))
         && real_path(&a.data_dir) != real_path(default_root)
 }
 
@@ -137,14 +182,14 @@ pub fn rename_group(accounts_path: &Path, from: &str, to: &str) -> Result<String
 /// Appends a new account and creates its data folder when missing. An existing folder is left as it is.
 pub fn add_account(
     accounts_path: &Path,
-    default_root: &Path,
+    accounts_dir: &Path,
     name: &str,
 ) -> Result<Account, String> {
     let mut list = accounts::load(accounts_path).map_err(|e| e.to_string())?;
     let name = validate_name(name, &list)?;
     let id = unique_id(&slug(&name), &list);
     let account = Account {
-        data_dir: data_dir_for(default_root, &id),
+        data_dir: data_dir_for(accounts_dir, &id),
         id,
         name,
         group: None,
@@ -165,6 +210,7 @@ pub fn add_account(
 pub fn remove_account(
     accounts_path: &Path,
     default_root: &Path,
+    accounts_dir: &Path,
     id: &str,
     paths: &SyncPaths,
     trash_folder: bool,
@@ -180,7 +226,7 @@ pub fn remove_account(
     }
     if trash_folder {
         let dir = &list[at].data_dir;
-        if !is_lydra_folder(&list[at], default_root) {
+        if !is_lydra_folder(&list[at], accounts_dir, default_root) {
             return Err("Lydra did not create this folder, so it will not move it to the Trash.".into());
         }
         // Any detection error counts as running.
@@ -260,6 +306,9 @@ mod tests {
         fn default_root(&self) -> PathBuf {
             self.t.path().join("Support/Claude")
         }
+        fn accounts_dir(&self) -> PathBuf {
+            accounts_dir("macos", &self.default_root(), self.t.path())
+        }
         fn file(&self) -> PathBuf {
             self.t.path().join("cfg/accounts.json")
         }
@@ -299,8 +348,45 @@ mod tests {
     #[test]
     fn the_data_dir_sits_next_to_the_default_root() {
         let f = Fx::new();
-        let got = data_dir_for(&f.default_root(), "work");
+        let got = data_dir_for(&f.accounts_dir(), "work");
         assert_eq!(got, f.t.path().join("Support").join("Claude-work"));
+    }
+
+    #[test]
+    fn windows_accounts_live_outside_appdata() {
+        let (root, home) = (Path::new("/data/Claude"), Path::new("/home/u"));
+        assert_eq!(accounts_dir("windows", root, home), home.join(".lydra"));
+        assert_eq!(accounts_dir("macos", root, home), Path::new("/data"));
+        assert_eq!(accounts_dir("linux", root, home), Path::new("/data"));
+    }
+
+    #[test]
+    fn repair_moves_only_entries_without_a_profile() {
+        let t = tmp();
+        let at = |rel: &str| t.path().join(rel);
+        let (roaming, local, dir) = (at("Roaming"), at("Local"), at("home/.lydra"));
+        let roots = crate::state::windows_claude_roots(&roaming, &local);
+        let work = roaming.join("Claude-work");
+        // (id, its folder, has a profile, expected folder)
+        for (id, from, profile, want) in [
+            ("default", &roots[2], false, &roots[0]),
+            ("default", &roots[2], true, &roots[2]),
+            ("default", &roots[1], false, &roots[0]),
+            ("work", &work, false, &dir.join("Claude-work")),
+            ("work", &work, true, &work),
+            ("own", &at("elsewhere"), false, &at("elsewhere")),
+        ] {
+            let _ = fs::remove_dir_all(from);
+            fs::create_dir_all(from).unwrap();
+            if profile {
+                fs::write(from.join("config.json"), "{}").unwrap();
+            }
+            let mut list = [acct(id, id, from)];
+            let changed = repair_windows_dirs(&mut list, &roaming, &local, &roots[0], &dir);
+            assert_eq!((changed, &list[0].data_dir), (from != want, want), "{id} {from:?}");
+            assert!(!repair_windows_dirs(&mut list, &roaming, &local, &roots[0], &dir));
+        }
+        assert!(dir.join("Claude-work").is_dir());
     }
 
     #[test]
@@ -344,7 +430,7 @@ mod tests {
     fn add_creates_the_folder_and_appends_atomically() {
         let f = Fx::new();
         f.seed_default();
-        let a = add_account(&f.file(), &f.default_root(), "  Work Account ").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "  Work Account ").unwrap();
         assert_eq!(
             (a.id.as_str(), a.name.as_str()),
             ("work-account", "Work Account")
@@ -365,7 +451,7 @@ mod tests {
     #[test]
     fn add_works_when_there_is_no_accounts_file_yet() {
         let f = Fx::new();
-        let a = add_account(&f.file(), &f.default_root(), "First").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "First").unwrap();
         assert_eq!(accounts::load(&f.file()).unwrap(), [a]);
     }
 
@@ -376,7 +462,7 @@ mod tests {
         let dir = f.t.path().join("Support/Claude-work");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("config.json"), "keep me").unwrap();
-        add_account(&f.file(), &f.default_root(), "Work").unwrap();
+        add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("config.json")).unwrap(),
             "keep me"
@@ -387,9 +473,9 @@ mod tests {
     fn a_duplicate_name_is_refused_and_nothing_is_written() {
         let f = Fx::new();
         f.seed_default();
-        add_account(&f.file(), &f.default_root(), "Work").unwrap();
+        add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
         let before = fs::read(f.file()).unwrap();
-        let e = add_account(&f.file(), &f.default_root(), "WORK").unwrap_err();
+        let e = add_account(&f.file(), &f.accounts_dir(), "WORK").unwrap_err();
         assert!(e.contains("already exists"), "{e}");
         assert_eq!(fs::read(f.file()).unwrap(), before);
         assert!(!f.t.path().join("Support/Claude-work-2").exists());
@@ -399,8 +485,8 @@ mod tests {
     fn two_names_with_one_slug_get_distinct_ids_and_folders() {
         let f = Fx::new();
         f.seed_default();
-        let a = add_account(&f.file(), &f.default_root(), "Work!").unwrap();
-        let b = add_account(&f.file(), &f.default_root(), "Work?").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "Work!").unwrap();
+        let b = add_account(&f.file(), &f.accounts_dir(), "Work?").unwrap();
         assert_eq!((a.id.as_str(), b.id.as_str()), ("work", "work-2"));
         assert_ne!(a.data_dir, b.data_dir);
     }
@@ -409,7 +495,7 @@ mod tests {
     fn remove_drops_the_entry_and_state_but_keeps_the_folder() {
         let f = Fx::new();
         f.seed_default();
-        let a = add_account(&f.file(), &f.default_root(), "Work").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
         fs::write(a.data_dir.join("config.json"), "mine").unwrap();
         let paths = paths_in(f.t.path());
         let key = root_key(&a.data_dir);
@@ -420,7 +506,7 @@ mod tests {
         st.record_written(&[(key.clone(), "s1".into())], 10.0, 1e9);
         st.save(&paths.state_file()).unwrap();
 
-        remove_account(&f.file(), &f.default_root(), "work", &paths, false, &NoProcs).unwrap();
+        remove_account(&f.file(), &f.default_root(), &f.accounts_dir(), "work", &paths, false, &NoProcs).unwrap();
 
         let ids: Vec<_> = accounts::load(&f.file())
             .unwrap()
@@ -445,6 +531,7 @@ mod tests {
         let e = remove_account(
             &f.file(),
             &f.default_root(),
+            &f.accounts_dir(),
             "default",
             &paths_in(f.t.path()),
             false,
@@ -460,7 +547,7 @@ mod tests {
         let f = Fx::new();
         f.seed_default();
         assert!(
-            remove_account(&f.file(), &f.default_root(), "nope", &paths_in(f.t.path()), false, &NoProcs).is_err()
+            remove_account(&f.file(), &f.default_root(), &f.accounts_dir(), "nope", &paths_in(f.t.path()), false, &NoProcs).is_err()
         );
     }
 
@@ -469,13 +556,13 @@ mod tests {
     fn a_running_sync_blocks_the_removal_and_changes_nothing() {
         let f = Fx::new();
         f.seed_default();
-        add_account(&f.file(), &f.default_root(), "Work").unwrap();
+        add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
         let paths = paths_in(f.t.path());
         let _held = acquire(&[&paths.lock_file()], Duration::ZERO)
             .unwrap()
             .unwrap();
         let before = fs::read(f.file()).unwrap();
-        let e = remove_account(&f.file(), &f.default_root(), "work", &paths, false, &NoProcs).unwrap_err();
+        let e = remove_account(&f.file(), &f.default_root(), &f.accounts_dir(), "work", &paths, false, &NoProcs).unwrap_err();
         assert!(e.contains("sync is running"), "{e}");
         assert_eq!(fs::read(f.file()).unwrap(), before);
     }
@@ -493,7 +580,7 @@ mod tests {
         let before = fs::read(f.file()).unwrap();
         let paths = paths_in(f.t.path());
         for id in ["default", "work"] {
-            let e = remove_account(&f.file(), &f.default_root(), id, &paths, true, &NoProcs).unwrap_err();
+            let e = remove_account(&f.file(), &f.default_root(), &f.accounts_dir(), id, &paths, true, &NoProcs).unwrap_err();
             assert!(!e.is_empty());
         }
         assert_eq!(fs::read(f.file()).unwrap(), before);

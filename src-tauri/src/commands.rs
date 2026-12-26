@@ -286,7 +286,7 @@ pub fn add_account(app: AppHandle, state: State<AppState>, name: String) -> Resu
         .accounts_lock
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    crate::claude::manage::add_account(&state.accounts_path, &state.default_root, &name)?;
+    crate::claude::manage::add_account(&state.accounts_path, &state.accounts_dir, &name)?;
     crate::tray::refresh(&app);
     Ok(())
 }
@@ -367,6 +367,7 @@ pub fn remove_account(app: AppHandle, state: State<AppState>, id: String, trash_
     crate::claude::manage::remove_account(
         &state.accounts_path,
         &state.default_root,
+        &state.accounts_dir,
         &id,
         &state.paths,
         trash_folder,
