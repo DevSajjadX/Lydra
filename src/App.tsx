@@ -1860,7 +1860,7 @@ export default function App() {
                   onSaveFrame={onSaveFrame}
                   onRemove={onRemoveAccount}
                   groups={groups}
-                  canMove={payload.accounts.length > 1 || account.group != null}
+                  canMove={(payload.syncEnabled && payload.accounts.length > 1) || account.group != null}
                   onSetGroup={onSetGroup}
                 />
               )

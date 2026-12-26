@@ -189,7 +189,7 @@ export function AccountList({ p, selected, opening, removing = {}, openErrors, o
   };
   return (
     <>
-      {p.accounts.length > 1 && groups.length === 0 && <p className="dim list-note">Accounts don't share sessions. To sync two, select one and choose Move to…</p>}
+      {p.syncEnabled && p.accounts.length > 1 && groups.length === 0 && <p className="dim list-note">Accounts don't share sessions. To sync two, select one and choose Move to…</p>}
       <div role="grid" className="acct-grid" aria-label="Accounts" ref={roving.ref} onFocus={clearHeader} onKeyDown={roving.onGridKeyDown}>
         {sections.map((sec, i) => (
           <div key={sec.group ? `g:${sec.group.name}` : `none-${!!sec.flat}`} role="rowgroup" aria-labelledby={sec.flat ? undefined : `${uid}-${i}`}>

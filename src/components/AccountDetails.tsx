@@ -41,7 +41,7 @@ interface Props {
   onRemove: (id: string, trashFolder: boolean) => Promise<string | null>;
   /** Every sync group with its members, sorted. */
   groups: GroupInfo[];
-  /** More than one account exists: Move to has somewhere to go. */
+  /** Sync works here and another account exists, or the account can still leave its group. */
   canMove: boolean;
   /** Puts the account in a sync group (null: none). Resolves to an error line, or null. */
   onSetGroup: (id: string, group: string | null) => Promise<string | null>;
