@@ -28,7 +28,8 @@ pub trait Ops {
     /// root that is just starting). A busy lock runs `then` without a fresh sync.
     fn sync_then(&self, then: &mut dyn FnMut() -> Result<(), OpsError>) -> Result<(), OpsError>;
     fn launch(&self, spec: &LaunchSpec) -> Result<(), OpsError>;
-    fn raise(&self, pid: u32);
+    /// Brings the open window forward. `spec` is how it was started: Windows raises by launching it again.
+    fn raise(&self, pid: u32, spec: &LaunchSpec) -> Result<(), OpsError>;
     /// Asks the window to quit. Never forces it.
     fn quit(&self, pid: u32) -> Result<(), OpsError>;
     fn alive(&self, pid: u32) -> bool;
@@ -169,7 +170,7 @@ pub fn open_account(
         return Ok(Outcome::Launched);
     };
     if ops.pending(&account.data_dir, start) == 0 {
-        ops.raise(pid);
+        ops.raise(pid, &spec).map_err(describe_err)?;
         return Ok(Outcome::Raised);
     }
     ops.quit(pid).map_err(describe_err)?;
@@ -180,7 +181,7 @@ pub fn open_account(
         }
         ops.sleep(1);
     }
-    ops.raise(pid);
+    ops.raise(pid, &spec).map_err(describe_err)?;
     Ok(Outcome::TimedOut)
 }
 
@@ -271,6 +272,7 @@ mod tests {
         /// `alive` answers true this many times, then false.
         alive_for: Cell<u32>,
         quit: Result<(), OpsError>,
+        raise_fails: bool,
         calls: RefCell<Vec<String>>,
         in_sync: Cell<bool>,
         /// Whether every launch ran inside `sync_then`.
@@ -289,6 +291,7 @@ mod tests {
                 pending: 0,
                 alive_for: Cell::new(0),
                 quit: Ok(()),
+                raise_fails: false,
                 calls: RefCell::new(vec![]),
                 in_sync: Cell::new(false),
                 launched_held: Cell::new(None),
@@ -330,8 +333,12 @@ mod tests {
             }
             Ok(())
         }
-        fn raise(&self, pid: u32) {
+        fn raise(&self, pid: u32, _: &LaunchSpec) -> Result<(), OpsError> {
             self.log(format!("raise {pid}"));
+            match self.raise_fails {
+                true => Err(OpsError::Failed("x".into())),
+                false => Ok(()),
+            }
         }
         fn quit(&self, pid: u32) -> Result<(), OpsError> {
             self.log(format!("quit {pid}"));
@@ -400,6 +407,15 @@ mod tests {
             Ok(Outcome::Raised)
         );
         assert_eq!(ops.calls(), ["raise 42"]);
+    }
+
+    #[test]
+    fn a_failed_raise_is_reported() {
+        let t = crate::claude::testutil::tmp();
+        let (root, default) = (t.path().join("work"), t.path().join("default"));
+        let mut ops = Fake::new(Some((&root, 42)));
+        ops.raise_fails = true;
+        assert_eq!(open_account(&ops, &acct(&root), &default), Err("x".into()));
     }
 
     #[test]
@@ -604,7 +620,9 @@ mod tests {
                 .set(self.launched_held.get() && self.in_sync.get());
             Ok(())
         }
-        fn raise(&self, _: u32) {}
+        fn raise(&self, _: u32, _: &LaunchSpec) -> Result<(), OpsError> {
+            Ok(())
+        }
         fn quit(&self, pid: u32) -> Result<(), OpsError> {
             self.calls.borrow_mut().push(format!("quit {pid}"));
             self.quit_pids.borrow_mut().push(pid);
