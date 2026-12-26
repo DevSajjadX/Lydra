@@ -6,7 +6,14 @@ If you have more than one Claude account, you know the routine: sign out, sign i
 
 Lydra keeps all your Claude desktop accounts open side by side, each in its own window. A small icon in the menu bar fills up as you use them, so you can see which one still has room.
 
-It's free and open source. It works best on macOS. Windows and Linux get the accounts and their limits, but no syncing between accounts and no background jobs yet.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/accounts-dark.png">
+  <img src="docs/images/accounts-light.png" alt="The Lydra window with four accounts. Personal is at 88% of its 5-hour limit, and Side project is marked Use next.">
+</picture>
+
+The accounts in this picture are made up. The reset times and the Opus numbers come from an [optional extra](#nice-extras).
+
+Lydra is free and open source. It works best on macOS. Windows and Linux get the accounts and their limits, but no syncing between accounts and no background jobs yet.
 
 ## Install
 
