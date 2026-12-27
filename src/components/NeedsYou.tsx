@@ -1,6 +1,7 @@
 // The Needs You list: a grid with one Tab stop, and the lines under it for what is still read or cannot be.
 import { useEffect, useState, type MouseEvent } from "react";
 import { hostKey, hostLabel, machineLine, timeText } from "../hub";
+import { ThisComputer } from "../system";
 import type { StatusPayload } from "../types";
 import type { NeedsItem } from "../needsYou";
 import type { HubData } from "../useHub";
@@ -171,7 +172,7 @@ export function NeedsStates({ items, d, status, statusError, failures, onRetry }
       }),
   ];
   const reading = (!status && !statusError) || (!d.view && !d.error) || pending.length > 0;
-  const names = pending.map((m) => hostLabel(m.name)).join(", ") || "This Mac";
+  const names = pending.map((m) => hostLabel(m.name)).join(", ") || ThisComputer;
   return (
     <>
       {failures.filter((f) => !items.some((i) => i.id === f.id)).map((f) => <p key={f.id} className="error" role={f.said ? undefined : "alert"}>{f.text}</p>)}

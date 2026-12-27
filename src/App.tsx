@@ -24,6 +24,7 @@ import NoteDetails, { NoteHead } from "./components/NoteDetails";
 import Sessions, { useStops } from "./components/Sessions";
 import AddChannel from "./components/AddChannel";
 import ChannelDetails from "./components/ChannelDetails";
+import { MAC, shortcut, thisComputer, WINDOWS } from "./system";
 import { ChanTop, ChannelList, Dotted, channelNotices, NO_OWNER, SourceList, channelRowId, channelRows, parseRow, sourceRowId, sourceRows, usable, type ChanTab } from "./components/Channels";
 import SourceDetails from "./components/SourceDetails";
 import { KIND_LABEL } from "./components/ChannelParts";
@@ -553,9 +554,10 @@ export default function App() {
     });
   };
 
-  // The hub shows on macOS only: lydrad and its login agent exist there (Windows and Linux builds hide it).
   // Until the settings answer, or if they never do, the user agent says which OS this is.
-  const hubOn = settings ? settings.os === "macos" : /Mac/.test(navigator.userAgent);
+  const mac = settings ? settings.os === "macos" : MAC;
+  // lydrad does not run on Windows yet, so the hub's places hide there.
+  const hubOn = settings ? settings.os !== "windows" : !WINDOWS;
   const { data: hub, fails, tell, untell, dismiss, refresh: refreshHub, readHost, readAdopted, forget, drop } = useHub(hubOn, history.list[history.at].place === "channels");
   const machines = hub.view?.machines ?? [];
   const multi = machines.length > 1;
@@ -746,7 +748,7 @@ export default function App() {
   const jobOf = (i: NeedsItem | undefined) => (i?.type === "job" ? hub.jobs[hostKey(i.host)]?.find((j) => j.job.name === i.name) : undefined);
   /** A machine whose jobs can be read now: an item that left one that cannot is not solved. */
   const readableHost = (host: string | null) => machines.some((m) => m.name === host && (m.state === "online" || m.state === "mismatch"));
-  const awayText = (m: (typeof machines)[number]) => (m.state === "offline" ? `${hostLabel(m.name)} is offline now.` : `Lydra can't read ${m.name ?? "this Mac"} now.`);
+  const awayText = (m: (typeof machines)[number]) => (m.state === "offline" ? `${hostLabel(m.name)} is offline now.` : `Lydra can't read ${m.name ?? thisComputer} now.`);
   const jobAt = (host: string | null, name: string) => hub.jobs[hostKey(host)]?.find((j) => j.job.name === name);
   /** What a failure belongs to: another version, another run or another state is not it. */
   const versionOf = (id: string, host: string | null, name: string) => {
@@ -874,9 +876,9 @@ export default function App() {
   const menu = JSON.stringify(found.map(({ id, text }) => ({ id, text })));
   const statusRead = payload !== null || error !== null;
   useEffect(() => {
-    if (settings?.os !== "macos" || !statusRead) return;
+    if (!settings || !hubOn || !statusRead) return;
     void Promise.resolve(api.setNeedsYou(JSON.parse(menu))).catch(() => {});
-  }, [menu, statusRead, settings?.os]);
+  }, [menu, statusRead, !settings, hubOn]);
 
   // A run started here: its machine is read every 3 s while the window shows, until the run ends.
   const rerunning = [...new Set(Object.values(decs).filter((d) => {
@@ -1510,10 +1512,11 @@ export default function App() {
     const busy = d?.state === "busy";
     if (i.type === "hub") {
       const daemon = hub.view?.daemon;
-      if (daemon === "turnedOff") return { label: "Open Login Items", pin: "Open Login Items", run: () => void api.openLoginItems() };
-      if (daemon !== "notRegistered" && daemon !== "notFound") return null;
+      if (daemon === "turnedOff" && MAC) return { label: "Open Login Items", pin: "Open Login Items", run: () => void api.openLoginItems() };
+      if (daemon !== "notRegistered" && daemon !== "notFound" && daemon !== "turnedOff") return null;
       const start = () => void decide(i, "start", () => startHub().then((e) => { if (e) throw e; }));
-      return { label: busy ? "Starting…" : "Start", pin: busy ? "Starting…" : "Start background hub", busy, run: start };
+      const verb = daemon === "turnedOff" ? "Turn on" : "Start";
+      return { label: busy ? "Starting…" : verb, pin: busy ? "Starting…" : `${verb} background hub`, busy, run: start };
     }
     if (i.type === "job") {
       const j = jobOf(i);
@@ -1539,12 +1542,12 @@ export default function App() {
 
   const onKey = (e: KeyboardEvent) => {
     // The webview's reload would drop a draft, whether or not the key does something here.
-    if ((hubOn ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "r" && !e.defaultPrevented) {
+    if ((mac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "r" && !e.defaultPrevented) {
       e.preventDefault();
     } else if (e.defaultPrevented) return;
     if (ask) return;
     // Ctrl Command S, as in the other apps of the system. An open layer owns it too.
-    if (hubOn && e.metaKey && e.ctrlKey && e.key.toLowerCase() === "s") {
+    if (mac && e.metaKey && e.ctrlKey && e.key.toLowerCase() === "s") {
       if (document.querySelector("dialog, [role=dialog], [role=menu]")) return;
       e.preventDefault();
       if (sidebar) setRail((v) => !v);
@@ -1553,7 +1556,7 @@ export default function App() {
     const panel = document.getElementById("panel");
     const open = (root: Element, kind: string) =>
       Array.from(root.querySelectorAll<HTMLElement>(`[data-cancel="${kind}"]`)).find((b) => !b.closest("[inert], [hidden]"));
-    const command = hubOn ? e.metaKey && !e.ctrlKey : e.ctrlKey;
+    const command = mac ? e.metaKey && !e.ctrlKey : e.ctrlKey;
     if (command && !e.altKey && !e.shiftKey) {
       // An open dialog, popover or menu owns the keyboard, wherever the focus is.
       if (document.querySelector("dialog, [role=dialog], [role=menu]")) return;
@@ -1571,7 +1574,7 @@ export default function App() {
       else if (e.key === "f" && (onNotes || chanPanes)) document.querySelector<HTMLElement>(".note-filter")?.focus();
       else if (e.key === ",") goPlace("settings");
       // The open note, from its details. A row handles its own.
-      else if (e.key === "Backspace" && e.metaKey && note && document.activeElement?.closest(".pane-details, .bar-details") && !document.activeElement.closest("input, textarea, select")) deleteKey(note, e.repeat);
+      else if (e.key === "Backspace" && note && document.activeElement?.closest(".pane-details, .bar-details") && !document.activeElement.closest("input, textarea, select")) deleteKey(note, e.repeat);
       else if (e.key === "[") step(-1);
       else if (e.key === "]") step(1);
       else if (e.key.toLowerCase() === "r" && !typing) refreshAll();
@@ -1753,7 +1756,7 @@ export default function App() {
       {/* A later failed read goes to the sync line, where it moves no row. */}
       {!payload && error && <Failed retry={() => void refresh()}>{error}</Failed>}
       {(!fileError || adding) && payload?.error && <p className="error" role="alert">{payload.error}</p>}
-      {/* Windows and Linux have no Needs You: warnings stay above the list. */}
+      {/* Without the hub there is no Needs You: warnings stay above the list. */}
       {!hubOn && payload && <AttentionBlock warnings={payload.taskWarnings} />}
     </>
   );
@@ -1860,7 +1863,7 @@ export default function App() {
                   onSaveFrame={onSaveFrame}
                   onRemove={onRemoveAccount}
                   groups={groups}
-                  canMove={payload.accounts.length > 1 || account.group != null}
+                  canMove={(payload.syncEnabled && payload.accounts.length > 1) || account.group != null}
                   onSetGroup={onSetGroup}
                 />
               )
@@ -2185,13 +2188,13 @@ export default function App() {
   };
 
   return (
-    <div className={`frame${hubOn ? " mac" : ""}${sidebar ? " with-side" : ""}`}>
+    <div className={`frame${mac ? " mac" : ""}${sidebar ? " with-side" : ""}`}>
       <div className="sr-only" role="status" aria-live="polite">{moved?.text && <p key={moved.n}>{moved.text}</p>}</div>
       {sidebar && <Sidebar place={place} marks={marks} onPlace={goPlace} foot={restartButton("btn side-restart", rail)} rail={rail} />}
       <main className="main">
         <PaneBar details={panes && layout === "wide" ? head ?? null : undefined}>
           {sidebar && (
-            <button type="button" className="icon-btn side-toggle" aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={`${rail ? "Expand" : "Collapse"} sidebar (⌃⌘S)`} onClick={() => setRail(!rail)}>
+            <button type="button" className="icon-btn side-toggle" aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={`${rail ? "Expand" : "Collapse"} sidebar${mac ? " (⌃⌘S)" : ""}`} onClick={() => setRail(!rail)}>
               <SidebarIcon />
             </button>
           )}
@@ -2217,24 +2220,24 @@ export default function App() {
           )}
           {!hubOn && restartButton("btn")}
           {onAccounts && !fileError && !detailsOpen && (
-            <button type="button" className="icon-btn" aria-label="Add account" title={`Add account (${hubOn ? "⌘N" : "Ctrl+N"})`} disabled={!payload} onClick={startAdd}>
+            <button type="button" className="icon-btn" aria-label="Add account" title={`Add account (${mac ? "⌘N" : "Ctrl+N"})`} disabled={!payload} onClick={startAdd}>
               <PlusIcon />
             </button>
           )}
           {notesPanes && !detailsOpen && <NotesTools box={noteBox} wide={sidebar} machines={machines} host={filter} onHost={setFilter} />}
-          {onJobs && !detailsOpen && <JobsTools machines={machines} host={filter} onHost={setJobHost} onChoose={() => setSheet(true)} />}
+          {onJobs && !detailsOpen && (mac || multi) && <JobsTools machines={machines} host={filter} onHost={setJobHost} onChoose={mac ? () => setSheet(true) : undefined} />}
           {onChans && !detailsOpen && tab === "channels" && !noOwner && (
-            <button type="button" className="icon-btn" data-add-channel aria-label="Add channel" title="Add channel (⌘N)" onClick={startAddChan}>
+            <button type="button" className="icon-btn" data-add-channel aria-label="Add channel" title={`Add channel (${shortcut("N")})`} onClick={startAddChan}>
               <PlusIcon />
             </button>
           )}
           {onMachines && !detailsOpen && (
-            <button type="button" className="icon-btn" data-add-machine aria-label="Add machine" title="Add machine (⌘N)" onClick={() => startAddMach()}>
+            <button type="button" className="icon-btn" data-add-machine aria-label="Add machine" title={`Add machine (${shortcut("N")})`} onClick={() => startAddMach()}>
               <PlusIcon />
             </button>
           )}
           {chanPanes && !detailsOpen && machines.length > 1 && <JobsTools machines={machines} host={filter} onHost={setChanHost} />}
-          {onAccounts && !detailsOpen && <AccountsMenu onRefresh={refreshAll} onRestartAll={hubOn ? onAskRestart : undefined} restarting={restartingAll} />}
+          {onAccounts && !detailsOpen && <AccountsMenu onRefresh={refreshAll} onRestartAll={mac ? onAskRestart : undefined} restarting={restartingAll} />}
           {!hubOn && onAccounts && !detailsOpen && (
             <button type="button" className="icon-btn" aria-label="Settings" title="Settings" onClick={() => goPlace("settings")}>
               <GearIcon />
@@ -2264,7 +2267,7 @@ export default function App() {
           }}
         />
       )}
-      {hubOn && <LaunchdSheet open={sheet && onJobs} d={hub} onRead={readAdopted} onClose={closeSheet} />}
+      {mac && <LaunchdSheet open={sheet && onJobs} d={hub} onRead={readAdopted} onClose={closeSheet} />}
       {askRestart && (
         <ConfirmDialog
           title="Restart all Claude windows?"

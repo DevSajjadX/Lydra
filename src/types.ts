@@ -141,7 +141,7 @@ export interface Machine {
   error?: string;
 }
 
-export type DaemonState = "enabled" | "turnedOff" | "notRegistered" | "notFound" | "starting" | "unsupported" | "translocated";
+export type DaemonState = "enabled" | "turnedOff" | "notRegistered" | "notFound" | "starting" | "unsupported" | "translocated" | "noSystemd";
 
 export interface MachinesView {
   machines: Machine[];

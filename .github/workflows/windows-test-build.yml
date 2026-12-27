@@ -1,0 +1,39 @@
+name: Windows test build
+
+# A build a Windows tester can download from the run page. It is not bundled, so it needs no signing key.
+# A push trigger, not only a Run button: GitHub shows that button once this file is on the default branch.
+on:
+  push:
+    branches: [windows-open]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 'lts/*'
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm tauri build --no-bundle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lydra-windows-test
+          path: target/release/*.exe
+          if-no-files-found: error

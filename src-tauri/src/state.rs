@@ -9,7 +9,7 @@ use crate::claude::SyncPaths;
 use crate::scheduler::{guarded_pass, LastSync, SyncRunner};
 use crate::settings::Settings;
 use crate::sync::{run_pass, SyncConfig, SyncSummary, OS_SYNC};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -22,6 +22,8 @@ pub struct AppState {
     pub config_dir: PathBuf,
     /// Data root of the account that starts without `--user-data-dir`.
     pub default_root: PathBuf,
+    /// Where new account folders go (`manage::accounts_dir`).
+    pub accounts_dir: PathBuf,
     pub runner: SyncRunner,
     pub wake: Wake,
     /// A settings file problem, shown once.
@@ -124,6 +126,7 @@ impl AppState {
                 accounts: &accts,
                 config_dir: &self.config_dir,
                 default_root: &self.default_root,
+                accounts_dir: &self.accounts_dir,
                 now_ms: now_ms(),
                 state: &st,
             },
@@ -217,17 +220,51 @@ impl AppState {
     }
 }
 
-/// Claude desktop's default data root for this OS.
-pub fn default_claude_root(data_dir: &std::path::Path, config_dir: &std::path::Path) -> PathBuf {
-    if cfg!(target_os = "linux") {
+/// Where Claude for Windows has kept its default profile, newest first: the app package's current folder, the
+/// package's private copy of `%APPDATA%`, and the plain `%APPDATA%\Claude`.
+pub fn windows_claude_roots(roaming: &Path, local: &Path) -> [PathBuf; 3] {
+    const PACKAGE: &str = "pzs8sxrjxfjjc";
+    [
+        local.join("Claude-Data").join(format!("claude_{PACKAGE}")),
+        local
+            .join("Packages")
+            .join(format!("Claude_{PACKAGE}"))
+            .join("LocalCache")
+            .join("Roaming")
+            .join("Claude"),
+        roaming.join("Claude"),
+    ]
+}
+
+/// The first folder that holds a profile (`config.json`). Without one: the current folder if it exists, else
+/// `%APPDATA%\Claude`.
+pub fn windows_claude_root(roaming: &Path, local: &Path) -> PathBuf {
+    let roots = windows_claude_roots(roaming, local);
+    if let Some(r) = roots.iter().find(|r| r.join("config.json").is_file()) {
+        return r.clone();
+    }
+    let [current, _, plain] = roots;
+    if current.is_dir() {
+        current
+    } else {
+        plain
+    }
+}
+
+/// Claude desktop's default data root for this OS. Read once, at start: when a Claude update moves the folder,
+/// a restart of Lydra finds it.
+pub fn default_claude_root(data_dir: &Path, config_dir: &Path, local_data_dir: &Path) -> PathBuf {
+    if cfg!(windows) {
+        windows_claude_root(data_dir, local_data_dir)
+    } else if cfg!(target_os = "linux") {
         config_dir.join("Claude")
     } else {
-        // macOS: ~/Library/Application Support/Claude. Windows: %APPDATA%\Claude.
+        // macOS: ~/Library/Application Support/Claude.
         data_dir.join("Claude")
     }
 }
 
-pub fn claude_config_dir(home: &std::path::Path) -> PathBuf {
+pub fn claude_config_dir(home: &Path) -> PathBuf {
     limits::config_dir(std::env::var("CLAUDE_CONFIG_DIR").ok().as_deref(), home)
 }
 
@@ -238,6 +275,34 @@ mod tests {
         assert!(super::dry_run_from(Some("1")));
         for v in [None, Some(""), Some("0"), Some("true")] {
             assert!(!super::dry_run_from(v));
+        }
+    }
+
+    #[test]
+    fn windows_root_is_the_first_folder_with_a_profile() {
+        // Indexes into `windows_claude_roots`: the folders with a profile, the empty folders, the expected one.
+        for (profiles, empty, want) in [
+            (&[0, 2][..], &[][..], 0),
+            (&[1], &[], 1),
+            (&[1], &[0], 1),
+            (&[2], &[], 2),
+            (&[], &[0], 0),
+            (&[], &[], 2),
+        ] {
+            let t = crate::claude::testutil::tmp();
+            let (roaming, local) = (t.path().join("Roaming"), t.path().join("Local"));
+            let roots = super::windows_claude_roots(&roaming, &local);
+            for &i in profiles.iter().chain(empty) {
+                std::fs::create_dir_all(&roots[i]).unwrap();
+            }
+            for &i in profiles {
+                std::fs::write(roots[i].join("config.json"), "{}").unwrap();
+            }
+            assert_eq!(
+                super::windows_claude_root(&roaming, &local),
+                roots[want],
+                "{profiles:?} {empty:?}"
+            );
         }
     }
 }

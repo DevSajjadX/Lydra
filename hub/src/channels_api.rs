@@ -54,7 +54,7 @@ fn kind_name(k: Kind) -> &'static str {
 }
 
 fn supported(k: Kind) -> bool {
-    k != Kind::Desktop || cfg!(target_os = "macos")
+    k != Kind::Desktop || crate::channels::can_banner()
 }
 
 fn channel_json(hub: &Hub, name: &str, ch: &Channel, tests: &BTreeMap<String, TestResult>, hist: &[Entry]) -> Value {

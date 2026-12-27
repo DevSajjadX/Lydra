@@ -2,7 +2,7 @@
 //! Every step is idempotent. A step that fails is reported and the rest still run (a missing file never blocks launch).
 use crate::claude::accounts::{self, Account, ImportReport};
 use crate::claude::frames::{self, Side};
-use crate::claude::SyncPaths;
+use crate::claude::{manage, SyncPaths};
 use std::path::Path;
 
 pub struct Bootstrap<'a> {
@@ -15,6 +15,10 @@ pub struct Bootstrap<'a> {
     pub old_state_dir: &'a Path,
     pub paths: &'a SyncPaths,
     pub default_root: &'a Path,
+    pub accounts_dir: &'a Path,
+    /// Windows: `%APPDATA%` and `%LOCALAPPDATA%`. Only the folder repair reads them.
+    pub roaming: &'a Path,
+    pub local: &'a Path,
     /// The agent-setup accounts file (`SESSION_SYNC_ACCOUNTS`), when the env names one.
     pub agent_setup_accounts: Option<&'a Path>,
     pub now_ms: i64,
@@ -64,7 +68,21 @@ pub fn run(b: &Bootstrap) -> Report {
             Err(e) => r.errors.push(format!("default account: {e}")),
         }
     }
+    // (e) Windows: folders that 0.7.0 got wrong, or that a Claude update moved.
+    if cfg!(windows) {
+        if let Err(e) = repair_dirs(b) {
+            r.errors.push(format!("account folders: {e}"));
+        }
+    }
     r
+}
+
+fn repair_dirs(b: &Bootstrap) -> Result<(), accounts::AccountsError> {
+    let mut list = accounts::load(b.accounts_path)?;
+    if manage::repair_windows_dirs(&mut list, b.roaming, b.local, b.default_root, b.accounts_dir) {
+        accounts::save(b.accounts_path, &list)?;
+    }
+    Ok(())
 }
 
 /// The `color` of each agent-setup account (the shared `Account` type has none), by id.
@@ -150,6 +168,9 @@ mod tests {
                 old_state_dir: &self.p("home/.local/state/agent-setup"),
                 paths: &self.paths,
                 default_root: &self.p("default-root"),
+                accounts_dir: &self.p("home/.lydra"),
+                roaming: &self.p("roaming"),
+                local: &self.p("local"),
                 agent_setup_accounts: env,
                 now_ms: 1_000,
             })

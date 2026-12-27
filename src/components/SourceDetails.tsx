@@ -1,6 +1,7 @@
 // One source: where it goes, one switch per channel that saves at once.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { claimText, hostKey } from "../hub";
+import { thisComputer } from "../system";
 import type { HubSource } from "../types";
 import { opKey, sourceOf, type HubData } from "../useHub";
 import { blockText } from "./ChannelDetails";
@@ -115,7 +116,7 @@ export default function SourceDetails({ d, host, source, onJob, onNotes, onAdd, 
         <div className="details">
           {/* The toolbar cuts a long id at two lines. */}
           {source.length > 48 && <p className="note-full mono"><Dotted id={source} /></p>}
-          {from && <p className="dim">From {from}, sent by {host ?? "this Mac"}</p>}
+          {from && <p className="dim">From {from}, sent by {host ?? thisComputer}</p>}
           {offline && <p className="warn-text">{blockText(m)}</p>}
           {orphan ? <p>No job with this name</p> : (
             <>

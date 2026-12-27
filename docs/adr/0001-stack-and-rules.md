@@ -21,7 +21,9 @@ Amended 2026-12-19: Lydra also becomes the background hub for the owner's script
 - **Companion to usage-band.** Lydra works alone. When the usage-band mod is installed, Lydra reads its limits and frame files for reset times, the model-scoped weekly limit and the shared account frame.
 - **Fail closed.** If Lydra cannot tell whether a Claude window runs, it treats every window as running and writes nothing. Amended 2026-12-22: sync lists the windows again before each update, move or delete of a session, because a window can open during a pass.
 - **Session backups.** Sync saves a session before it overwrites it. Added 2026-12-22: it keeps the newest 10 backups per session and account, for at most 30 days. Before, 30 days was the only limit, and one busy session collected 735 copies. The cost: a very active session has less time to go back.
-- **Platforms.** macOS has full sync in v1. Windows and Linux ship with sync off until a spike confirms Claude's folders and launch behaviour there. lydrad runs on macOS (LaunchAgent) and in a Linux Docker image. The Windows and Linux app builds compile the hub client out.
+- **Platforms.** macOS has full sync in v1. Windows and Linux ship with sync off until a spike confirms Claude's folders and launch behaviour there. lydrad runs on macOS (LaunchAgent) and in a Linux Docker image. The Windows and Linux app builds compile the hub client out. Amended 2026-12-27: the Windows spike passed for Open, on Claude 20.3155.1.0. Lydra starts Claude's app alias with `--user-data-dir`, and a second start on the same folder brings the open window forward, also from the tray. A tester confirmed this and the folder repair on a Windows PC the same day. Sync stays off on Windows: it still needs directory links and a polite quit. Amended 2026-12-27: the Linux spike passed for Open, on Claude 20.3155.1 and Debian 13 with Xfce (X11). Lydra starts `claude-desktop` in the same way, and a second start brings the open window forward. Claude joins its whole command line into one string there, so Lydra splits it before it reads the folder. Sync stays off on Linux. Amended 2026-12-27: the hub runs on Linux too. Lydra starts `lydrad` as a systemd user service, not inside the app, so jobs go on when the user quits Lydra. The window hides launchd jobs and live sessions there: launchd is macOS only, and live sessions need their own spike. Linux without systemd has no hub. Windows still compiles the hub client out.
+- **Sign-in on Linux.** Added 2026-12-27: a `claude://` link starts the program in Claude's desktop entry, so it opens the default account. When Lydra opens another account that waits for its sign-in, it puts a copy of that entry in the user's `applications` folder, with the account's data folder in it. The link goes from the browser to Claude, and Lydra never gets it. The copy goes after the sign-in, after 10 minutes, when the account is removed, when Lydra opens another account, and when Lydra starts or quits. A logout or a crash in those 10 minutes leaves it until Lydra starts again. While it is there, the Claude entry in the app menu opens that account too. Lydra never changes an entry that the user made. A line in `mimeapps.list` does not work: Claude writes its own line at each start.
+- **Account folders on Windows.** Added 2026-12-27: they live in `<home>\.lydra`. Claude for Windows is a packaged app, and Windows sends the new files it writes in `AppData\Roaming` to a private copy that Lydra does not see. Claude's own `Claude-Data` folder has no such redirect, but Claude tells users they can delete it after an uninstall.
 
 ## Alternatives considered
 
@@ -42,8 +44,11 @@ Amended 2026-12-19: Lydra also becomes the background hub for the owner's script
 
 - Without usage-band, limits show only percentages from Claude's local history, with no reset times.
 - Linux tray icons may not deliver click events on every desktop.
-- Windows and Linux users get no sync until the spike passes.
+- Windows and Linux users get no sync yet.
 
 **Follow-ups:**
 
-- Run the Windows and Linux spike (plan task 0.3) when a Windows machine is available.
+- Test sign-in to a second account on Windows. The browser returns through a `claude://` link that names no data folder, so it can reach the default account.
+- Test a real sign-in to a second account on Linux. Only links without sign-in data are tested.
+- Linux: route a second sign-in of an account that signed out. Its id stays in Claude's files, so Lydra sees it as signed in.
+- Test Open on Linux with GNOME, KDE and Wayland.

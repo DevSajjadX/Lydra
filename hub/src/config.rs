@@ -130,12 +130,12 @@ fn glob_match(pat: &str, s: &str) -> bool {
 }
 
 impl Config {
-    /// First-start config: macOS gets a desktop channel and routes everything to it.
+    /// First-start config: a machine that can show banners gets a desktop channel and routes everything to it.
     /// `remote` turns HTTPS on from the start (Docker sets `LYDRA_REMOTE=1`). Only the first
     /// start reads this: later starts use the saved `config.json`.
-    pub fn seed(os: &str, remote: bool) -> Config {
+    pub fn seed(desktop: bool, remote: bool) -> Config {
         let mut c = Config::default();
-        if os == "macos" {
+        if desktop {
             c.channels.insert(
                 "desktop".into(),
                 Channel { kind: Kind::Desktop, default: Reach::All, level: MinLevel::All, chat_id: None, url: None },

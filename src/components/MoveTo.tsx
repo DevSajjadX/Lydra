@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { groupKey, isolate, joinNames, shownName } from "../format";
+import { MAC } from "../system";
 import type { AccountStatus } from "../types";
 import { CheckIcon, PlusIcon } from "./icons";
 import Menu from "./Menu";
@@ -30,7 +31,7 @@ interface Props {
   dropQuestion?: boolean;
 }
 
-const DEFAULT_HINT = `Press ${/Mac/.test(navigator.userAgent) ? "Return" : "Enter"} to create it.`;
+const DEFAULT_HINT = `Press ${MAC ? "Return" : "Enter"} to create it.`;
 
 /** The "Sync group" fact: the group or "Not synced", and a Move to menu: any group, a new one, or none. Moving into a group that has other accounts asks first. */
 export default function MoveTo({ a, groups, onSetGroup, moving = false, off = false, onStray, onLayer, dropQuestion = false }: Props) {

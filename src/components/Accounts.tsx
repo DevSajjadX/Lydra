@@ -2,6 +2,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { attentionFor } from "../attention";
 import { firstGrapheme, fmtSpan, groupKey, OLD_READING_MS, shownName, textOn, updatedText } from "../format";
+import { LINUX } from "../system";
 import type { AccountStatus, StatusPayload } from "../types";
 import GroupHeader from "./GroupHeader";
 import { Meter, pctClass } from "./LimitRow";
@@ -42,11 +43,14 @@ export function problemOf(a: AccountStatus): { cls: string; text: string } | nul
   return null;
 }
 
-export const SIGN_IN_NOTE = "Quit your other Claude windows before you sign in. The sign-in can open in another account.";
+export const SIGN_IN_NOTE = LINUX
+  ? "Click Open here, then sign in within 10 minutes. After that, the browser opens your default account."
+  : "Quit your other Claude windows before you sign in. The sign-in can open in another account.";
 
 /** Another account has a Claude window open. */
 export const othersRunning = (all: AccountStatus[], id: string) => all.some((o) => o.id !== id && o.running);
-export const signInNote = (a: AccountStatus, otherRunning: boolean) => !a.resolved && otherRunning;
+/** On Linux the browser finds this account only for a while after its Open (`sign_in_route.rs`), whatever else runs. */
+export const signInNote = (a: AccountStatus, otherRunning: boolean) => !a.resolved && (LINUX ? a.removable : otherRunning);
 
 export function Chip({ a }: { a: AccountStatus }) {
   return (
@@ -189,7 +193,7 @@ export function AccountList({ p, selected, opening, removing = {}, openErrors, o
   };
   return (
     <>
-      {p.accounts.length > 1 && groups.length === 0 && <p className="dim list-note">Accounts don't share sessions. To sync two, select one and choose Move to…</p>}
+      {p.syncEnabled && p.accounts.length > 1 && groups.length === 0 && <p className="dim list-note">Accounts don't share sessions. To sync two, select one and choose Move to…</p>}
       <div role="grid" className="acct-grid" aria-label="Accounts" ref={roving.ref} onFocus={clearHeader} onKeyDown={roving.onGridKeyDown}>
         {sections.map((sec, i) => (
           <div key={sec.group ? `g:${sec.group.name}` : `none-${!!sec.flat}`} role="rowgroup" aria-labelledby={sec.flat ? undefined : `${uid}-${i}`}>

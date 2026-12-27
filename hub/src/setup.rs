@@ -1,6 +1,17 @@
 //! Text that connects an agent to the hub: MCP registration commands and AGENTS.md lines.
 use std::path::{Path, PathBuf};
 
+/// What an agent would use in place of a Lydra job on this system.
+pub const OTHER_WAYS: &str = if cfg!(target_os = "macos") {
+    "launchd, cron or a login item"
+} else if cfg!(windows) {
+    "Task Scheduler or a startup program"
+} else {
+    "a systemd timer, cron or an autostart entry"
+};
+/// The window lists launchd jobs on macOS only.
+pub const SHOWN: &str = if cfg!(target_os = "macos") { " Lydra shows launchd and cron tasks read only." } else { "" };
+
 /// Where "Install command line tool" links the CLI.
 pub fn cli_path(home: &Path) -> PathBuf {
     home.join(".local/bin/lydra")
@@ -24,9 +35,9 @@ pub fn agent_setup(cli: &Path, app: &str) -> String {
          For an agent's AGENTS.md:\n\
          - Send notifications with `lydra --app {app} --by <your model> notify --source <project>.<what> TITLE MESSAGE`.\n\
          - Add background jobs with `lydra --app {app} job add ...`, and change them with `lydra --app {app} job edit ...`. They wait until the owner approves them in the Lydra window.\n\
-         - Make every scheduled or repeating task a Lydra job whenever you can: the owner approves, edits and follows it in one place. Lydra shows launchd and cron tasks read only.\n\
-         - Use launchd, cron or a login item only when a Lydra job cannot do the task, for example when it needs root or must run before login. Tell the owner why.\n\
-         - When you change a task that runs from launchd or cron, offer to move it into Lydra. Ask the owner before you unload the old one.\n\
+         - Make every scheduled or repeating task a Lydra job whenever you can: the owner approves, edits and follows it in one place.{SHOWN}\n\
+         - Use {OTHER_WAYS} only when a Lydra job cannot do the task, for example when it needs root or must run before login. Tell the owner why.\n\
+         - When you change a task that runs that way, offer to move it into Lydra. Ask the owner before you unload the old one.\n\
          - Never read Lydra's token files.\n"
     )
 }

@@ -1,6 +1,7 @@
 // The Machines place: every machine with its state, and one machine's problem, facts and Remove.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { claimText, groupFp, hostKey, hostLabel, machineLine, timeText, uptimeText, versionText } from "../hub";
+import { thisComputer } from "../system";
 import type { Machine } from "../types";
 import type { HubData } from "../useHub";
 import { Fact, PlaceLink } from "./Facts";
@@ -147,7 +148,7 @@ export function MachineDetails({ d, host, onRemove, onAgain, onShow, onRefresh }
     </div>
   );
   const status = m.name === null && fix ? (fix.starting ? <p className="warn-text" role="status">{fix.text}</p> : bad("The background hub isn't running", fix.text.replace("The background hub isn't running. ", "")))
-    : broken ? <p className="chan-bad hot-text"><CircleXIcon /><span>Could not read this Mac: {claimText(m.error ?? "no reason was given")}</span></p>
+    : broken ? <p className="chan-bad hot-text"><CircleXIcon /><span>Could not read {thisComputer}: {claimText(m.error ?? "no reason was given")}</span></p>
     : m.state === "pin" ? bad("Certificate changed", `Lydra stopped talking to ${name}. If you did not reinstall it, do not trust it.`)
     : m.state === "refused" ? bad("Token rejected", `${name} no longer accepts it. Add it again with a new token.`)
     : m.state === "mismatch" ? <p className="chan-bad warn-text"><WarnIcon /><span>{versionText(m)} Its jobs are read only.</span></p>

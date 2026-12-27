@@ -1,8 +1,11 @@
 //! Tauri commands, the thin layer between the window and the Rust core. Writes return what they saved.
+use crate::claude::accounts::{self, Account};
 use crate::claude::frames::{self, FrameError};
+use crate::claude::real_path;
 use crate::claude::status::AccountStatus;
 use crate::open::{self, Outcome, QUIT_WAIT_SECS};
 use crate::settings::{self, LoginAction, Settings, SettingsPatch};
+use crate::sign_in_route::ROUTE;
 use crate::state::{now_ms, AppState};
 use crate::sync::OS_SYNC;
 use crate::system_ops::SystemOps;
@@ -210,11 +213,49 @@ pub fn open_blocking(app: &AppHandle, id: &str) -> Result<(), String> {
     };
     let out = open::open_guarded(&state.opening, &ops, &accounts, id, &state.default_root);
     crate::tray::refresh(app);
-    match out? {
+    let out = out?;
+    if let Some(account) = accounts.iter().find(|a| a.id == id) {
+        route_sign_in(app, account);
+    }
+    match out {
         Outcome::Launched | Outcome::Raised => Ok(()),
         Outcome::TimedOut => Err(format!(
             "Claude did not quit in {QUIT_WAIT_SECS} s. Quit it to load new sessions."
         )),
+    }
+}
+
+/// Linux: the account opened last gets the browser's sign-in link while it waits for its sign-in.
+// shortcut: an account that was signed in once keeps its id in Claude's files, so a second sign-in still goes to the
+// default account. Lift this when Claude's files show a sign-out.
+fn route_sign_in(app: &AppHandle, account: &Account) {
+    end_sign_in_route(app);
+    let state = app.state::<AppState>();
+    let is_default = real_path(&account.data_dir) == real_path(&state.default_root);
+    if !cfg!(target_os = "linux") || is_default || accounts::uuid(account).is_some() {
+        return;
+    }
+    let (waiting, lookup, logger) = (account.clone(), app.clone(), app.clone());
+    let started = app.path().data_dir().map_err(|e| e.to_string()).and_then(|dir| {
+        let removed = move |a: &Account| lookup.state::<AppState>().accounts().is_ok_and(|all| all.iter().all(|x| x.id != a.id));
+        let done = move || accounts::uuid(&waiting).is_some() || removed(&waiting);
+        let log = move |m: &str| logger.state::<AppState>().log(m);
+        ROUTE.start(dir, &account.data_dir, done, log).map_err(|e| e.to_string())
+    });
+    if let Err(e) = started {
+        state.log(&format!("sign-in route: {e}"));
+        notifier(app)("The browser will send this sign-in to your default account. The log in Lydra's data folder says why.");
+    }
+}
+
+/// Links open the default account again.
+pub fn end_sign_in_route(app: &AppHandle) {
+    if !cfg!(target_os = "linux") {
+        return;
+    }
+    let ended = app.path().data_dir().map_err(|e| e.to_string()).and_then(|d| ROUTE.stop(&d).map_err(|e| e.to_string()));
+    if let Err(e) = ended {
+        app.state::<AppState>().log(&format!("sign-in route: {e}"));
     }
 }
 
@@ -286,7 +327,7 @@ pub fn add_account(app: AppHandle, state: State<AppState>, name: String) -> Resu
         .accounts_lock
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    crate::claude::manage::add_account(&state.accounts_path, &state.default_root, &name)?;
+    crate::claude::manage::add_account(&state.accounts_path, &state.accounts_dir, &name)?;
     crate::tray::refresh(&app);
     Ok(())
 }
@@ -367,6 +408,7 @@ pub fn remove_account(app: AppHandle, state: State<AppState>, id: String, trash_
     crate::claude::manage::remove_account(
         &state.accounts_path,
         &state.default_root,
+        &state.accounts_dir,
         &id,
         &state.paths,
         trash_folder,

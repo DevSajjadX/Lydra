@@ -1,6 +1,6 @@
-//! Registers `lydrad` as a login agent (SMAppService) and restarts it after an app update.
+//! Runs `lydrad` as the user's service (macOS: SMAppService, Linux: systemd) and restarts it after an app update.
 use serde::Serialize;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -8,29 +8,32 @@ pub const LABEL: &str = "io.github.esi-abolfazl.lydra.daemon";
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+// Each system has only some of these.
+#[allow(dead_code)]
 pub enum DaemonState {
     Enabled,
-    /// The user switched it off in Login Items. Lydra never turns it back on.
+    /// The user switched it off (Login Items, `systemctl`). Lydra never turns it back on by itself.
     TurnedOff,
     NotRegistered,
     NotFound,
     /// `restart_if_stale` runs. It takes the login item out for up to a minute or two, and that is no missing hub.
     Starting,
-    /// Not macOS, or a debug build (no bundle in `tauri dev`).
+    /// Windows, or a build without an installed lydrad (`tauri dev`).
     Unsupported,
     /// The app runs from a quarantine path; nothing is registered until it is moved.
     Translocated,
+    /// Linux without a systemd that runs services for this user.
+    NoSystemd,
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 static STARTING: AtomicBool = AtomicBool::new(false);
 
 /// Holds `STARTING` and clears it on every way out.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 struct Starting;
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 impl Starting {
     fn begin() -> Starting {
         STARTING.store(true, Ordering::SeqCst);
@@ -38,7 +41,7 @@ impl Starting {
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 impl Drop for Starting {
     fn drop(&mut self) {
         STARTING.store(false, Ordering::SeqCst);
@@ -86,6 +89,123 @@ mod mac {
     }
 }
 
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::*;
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    const UNIT: &str = "lydrad.service";
+    /// Where the `.deb` puts it.
+    const BIN: &str = "/usr/bin/lydrad";
+    /// In Lydra's unit only. A unit without it belongs to the user.
+    const MARK: &str = "# Written by Lydra. Change it with `systemctl --user edit lydrad`.";
+
+    fn systemctl(args: &[&str]) -> Result<String, String> {
+        let out = Command::new("systemctl").arg("--user").args(args).output().map_err(|e| format!("systemctl: {:?}", e.kind()))?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err(format!("systemctl {}: exit {:?}", args[0], out.status.code()))
+        }
+    }
+
+    fn unit_path() -> Result<PathBuf, String> {
+        // From systemd itself: its `XDG_CONFIG_HOME` can differ from the one this app sees.
+        let out = systemctl(&["show", "--property=UnitPath", "--value"])?;
+        let dir = out.split_whitespace().find(|d| d.ends_with("/systemd/user")).ok_or("systemd names no unit folder")?;
+        Ok(PathBuf::from(dir).join(UNIT))
+    }
+
+    /// `KillMode=mixed`: the default signals the jobs together with lydrad, which then reports them as failed (ADR 0002).
+    /// The condition keeps a removed package from causing an error at each login.
+    fn unit() -> String {
+        // The window and the service must agree on the store's folders, and a service does not get the session's variables.
+        let env: String = ["LYDRA_HOME", "LYDRA_CLIENTS", "XDG_CONFIG_HOME"].into_iter().filter_map(|k| {
+            let v = std::env::var(k).ok().filter(|v| !v.is_empty())?;
+            let v = v.replace('\\', "\\\\").replace('"', "\\\"").replace('%', "%%");
+            Some(format!("Environment=\"{k}={v}\"\n"))
+        }).collect();
+        format!(
+            "{MARK}\n[Unit]\nDescription=Lydra background hub\nConditionPathExists={BIN}\n\
+             StartLimitIntervalSec=60\nStartLimitBurst=5\n\n\
+             [Service]\nExecStart={BIN}\n{env}Restart=on-failure\nRestartSec=5\nKillMode=mixed\nTimeoutStopSec=30\n\n\
+             [Install]\nWantedBy=default.target\n"
+        )
+    }
+
+    pub fn status() -> DaemonState {
+        if !std::path::Path::new(BIN).exists() {
+            return DaemonState::Unsupported;
+        }
+        let Ok(out) = systemctl(&["show", UNIT, "--property=LoadState,UnitFileState,ActiveState,ConditionResult"]) else {
+            return DaemonState::NoSystemd;
+        };
+        state(&out)
+    }
+
+    /// The state in the output of `systemctl show`.
+    pub(super) fn state(show: &str) -> DaemonState {
+        let get = |k: &str| show.lines().find_map(|l| l.strip_prefix(k)?.strip_prefix('=')).unwrap_or_default();
+        match (get("LoadState"), get("UnitFileState"), get("ActiveState")) {
+            (_, _, "active" | "activating" | "reloading" | "deactivating") => DaemonState::Enabled,
+            ("not-found", ..) => DaemonState::NotRegistered,
+            // It crashed too often, or systemd never started it (the package was away at login). Nobody turned it off.
+            (_, "enabled", "failed") => DaemonState::NotRegistered,
+            (_, "enabled", _) if get("ConditionResult") == "no" => DaemonState::NotRegistered,
+            _ => DaemonState::TurnedOff,
+        }
+    }
+
+    /// Writes the unit when it is missing or an older one of Lydra's. True when it was missing.
+    pub fn write_unit() -> Result<bool, String> {
+        let (path, text) = (unit_path()?, unit());
+        let io = |e: std::io::Error| format!("cannot write {}: {:?}", path.display(), e.kind());
+        let missing = match std::fs::read_to_string(&path) {
+            Ok(old) if old == text || !old.starts_with(MARK) => return Ok(false),
+            Ok(_) => false,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => true,
+            Err(e) => return Err(io(e)),
+        };
+        std::fs::create_dir_all(path.parent().ok_or("no folder")?).map_err(io)?;
+        crate::claude::write_bytes_atomic(text.as_bytes(), filetime::FileTime::now(), &path).map_err(io)?;
+        if let Err(e) = systemctl(&["daemon-reload"]) {
+            if missing {
+                remove_unit();
+            }
+            return Err(e);
+        }
+        Ok(missing)
+    }
+
+    /// Takes back a unit that could not be enabled. One that is there but off reads as the user's choice, and no later
+    /// start would try again.
+    fn remove_unit() {
+        if let Ok(path) = unit_path() {
+            let _ = std::fs::remove_file(path);
+        }
+        let _ = systemctl(&["daemon-reload"]);
+    }
+
+    pub fn turn_on() -> Result<(), String> {
+        let new = write_unit()?;
+        if let Err(e) = systemctl(&["enable", UNIT]) {
+            if new {
+                remove_unit();
+            }
+            return Err(e);
+        }
+        // Clears the count of crashes, which can refuse the start.
+        let _ = systemctl(&["reset-failed", UNIT]);
+        systemctl(&["start", UNIT]).map(|_| ())
+    }
+
+    /// Leaves a stopped service stopped.
+    pub fn restart() -> Result<(), String> {
+        systemctl(&["try-restart", UNIT]).map(|_| ())
+    }
+}
+
 pub fn open_login_items() {
     #[cfg(target_os = "macos")]
     mac::open_login_items();
@@ -106,7 +226,14 @@ pub fn status() -> DaemonState {
         }
         mac::status()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        if STARTING.load(Ordering::SeqCst) {
+            return DaemonState::Starting;
+        }
+        linux::status()
+    }
+    #[cfg(windows)]
     DaemonState::Unsupported
 }
 
@@ -127,10 +254,118 @@ pub fn ensure(log: &dyn Fn(&str)) -> DaemonState {
         }
         st
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
+    {
+        let _starting = Starting::begin();
+        let st = linux::status();
+        if st == DaemonState::NotRegistered {
+            return turn_on(log);
+        }
+        if st == DaemonState::Enabled {
+            if let Err(e) = linux::write_unit() {
+                log(&format!("lydrad: {e}"));
+            }
+        }
+        st
+    }
+    #[cfg(windows)]
     {
         let _ = log;
         DaemonState::Unsupported
+    }
+}
+
+/// The user asked for the hub. Linux: also turns on one that they turned off. macOS allows that only in Login Items.
+#[cfg(unix)]
+pub fn turn_on(log: &dyn Fn(&str)) -> DaemonState {
+    #[cfg(target_os = "linux")]
+    {
+        if cfg!(debug_assertions) {
+            return DaemonState::Unsupported;
+        }
+        let st = linux::status();
+        if matches!(st, DaemonState::NotRegistered | DaemonState::TurnedOff) {
+            if let Err(e) = linux::turn_on() {
+                log(&format!("lydrad: {e}"));
+            }
+            return linux::status();
+        }
+        st
+    }
+    #[cfg(not(target_os = "linux"))]
+    ensure(log)
+}
+
+#[cfg(unix)]
+async fn running_version(store: &hub::store::Store) -> Result<String, String> {
+    let c = hub::client::Client::local(store, &hub::client::Who::Owner).map_err(|e| e.to_string())?;
+    let v = c.status().await.map_err(|e| e.to_string())?;
+    Ok(v.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string())
+}
+
+/// The version of the running lydrad. One that is starting answers within a few seconds.
+#[cfg(unix)]
+async fn first_answer(store: &hub::store::Store) -> Result<String, String> {
+    let mut running = running_version(store).await;
+    for _ in 0..10 {
+        if running.is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        running = running_version(store).await;
+    }
+    running
+}
+
+/// True when `running` is older than the bundled version. The log says why it restarts, or why it cannot tell.
+#[cfg(unix)]
+fn stale(running: &str, log: &impl Fn(&str)) -> bool {
+    // `x.y.z` as numbers.
+    fn parse(v: &str) -> Option<(u64, u64, u64)> {
+        let mut p = v.split('.').map(|n| n.parse::<u64>().ok());
+        Some((p.next()??, p.next()??, p.next()??)).filter(|_| p.next().is_none())
+    }
+    let (Some(r), Some(b)) = (parse(running), parse(hub::VERSION)) else {
+        log(&format!("lydrad: cannot compare versions {running} and {}; not restarting", hub::VERSION));
+        return false;
+    };
+    if r < b {
+        log(&format!("lydrad: running {running}, bundled {}; restarting", hub::VERSION));
+    }
+    r < b
+}
+
+#[cfg(unix)]
+async fn wait_bundled(store: &hub::store::Store, secs: u32) -> bool {
+    for _ in 0..secs {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        if running_version(store).await.is_ok_and(|v| v == hub::VERSION) {
+            return true;
+        }
+    }
+    false
+}
+
+/// After an app update the running lydrad is the old version. Restart it, and leave a stopped one stopped.
+#[cfg(target_os = "linux")]
+pub async fn restart_if_stale(log: impl Fn(&str)) {
+    let Ok(store) = hub::store::root(std::env::consts::OS, &|k| std::env::var(k).ok()).and_then(hub::store::Store::new) else { return };
+    let starting = Starting::begin();
+    let running = match first_answer(&store).await {
+        Ok(v) => v,
+        Err(e) => return log(&format!("lydrad: not answering ({e})")),
+    };
+    if !stale(&running, &log) {
+        return;
+    }
+    // It waits until the old one has stopped, which can take 30 s.
+    let done = tauri::async_runtime::spawn_blocking(linux::restart).await.map_err(|e| e.to_string()).and_then(|r| r);
+    let up = wait_bundled(&store, 15).await;
+    drop(starting);
+    match done {
+        Ok(()) if up => log(&format!("lydrad: restarted on {}", hub::VERSION)),
+        Ok(()) => log("lydrad: still not on the bundled version"),
+        Err(e) => log(&format!("lydrad: restart failed: {e}")),
     }
 }
 
@@ -140,32 +375,11 @@ pub fn ensure(log: &dyn Fn(&str)) -> DaemonState {
 /// replaced bundle: the old lydrad can still answer while the login item already points at nothing.
 #[cfg(target_os = "macos")]
 pub async fn restart_if_stale(log: impl Fn(&str)) {
-    use std::time::Duration;
     let _starting = Starting::begin();
-    // Parses `x.y.z` as numbers; None when it is not that shape.
-    fn parse(v: &str) -> Option<(u64, u64, u64)> {
-        let mut p = v.split('.').map(|n| n.parse::<u64>().ok());
-        Some((p.next()??, p.next()??, p.next()??)).filter(|_| p.next().is_none())
-    }
     let Ok(root) = hub::store::root(std::env::consts::OS, &|k| std::env::var(k).ok()) else { return };
     // Records which bundled lydrad the login item was last registered for.
     let marker = root.parent().map(|p| p.join("lydrad-registered"));
     let Ok(store) = hub::store::Store::new(root) else { return };
-    let version = || async {
-        let c = hub::client::Client::local(&store, &hub::client::Who::Owner).map_err(|e| e.to_string())?;
-        let v = c.status().await.map_err(|e| e.to_string())?;
-        Ok::<_, String>(v.get("version").and_then(|v| v.as_str()).unwrap_or("").to_string())
-    };
-    let on_bundled = || async { version().await.is_ok_and(|v| v == hub::VERSION) };
-    let wait_bundled = |secs: u32| async move {
-        for _ in 0..secs {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-            if on_bundled().await {
-                return true;
-            }
-        }
-        false
-    };
     let ident = bundled_ident();
     let reregister = || async {
         log("lydrad: registering the login item again");
@@ -185,7 +399,7 @@ pub async fn restart_if_stale(log: impl Fn(&str)) {
             if let (Some(m), Some(id)) = (&marker, &ident) {
                 let _ = std::fs::write(m, id);
             }
-            if wait_bundled(if settle == 6 { 15 } else { 30 }).await {
+            if wait_bundled(&store, if settle == 6 { 15 } else { 30 }).await {
                 return log(&format!("lydrad: running {} after registering again", hub::VERSION));
             }
             log(&format!("lydrad: still down after registering again (settle {settle} s)"));
@@ -196,33 +410,21 @@ pub async fn restart_if_stale(log: impl Fn(&str)) {
         log("lydrad: the app bundle changed since the last registration");
         return reregister().await;
     }
-    let mut running = version().await;
-    // A lydrad that launchd is starting answers within a few seconds.
-    for _ in 0..10 {
-        if running.is_ok() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-        running = version().await;
-    }
-    let running = match running {
+    let running = match first_answer(&store).await {
         Ok(v) => v,
         Err(e) => {
             log(&format!("lydrad: not answering ({e})"));
             return reregister().await;
         }
     };
-    match (parse(&running), parse(hub::VERSION)) {
-        (Some(r), Some(b)) if r < b => {}
-        (Some(_), Some(_)) => return,
-        _ => return log(&format!("lydrad: cannot compare versions {running} and {}; not restarting", hub::VERSION)),
+    if !stale(&running, &log) {
+        return;
     }
-    log(&format!("lydrad: running {running}, bundled {}; restarting", hub::VERSION));
     if let Err(e) = kickstart().await {
         log(&format!("lydrad: restart failed: {e}"));
         return reregister().await;
     }
-    if wait_bundled(30).await {
+    if wait_bundled(&store, 30).await {
         return log(&format!("lydrad: restarted on {}", hub::VERSION));
     }
     log("lydrad: still not on the bundled version after 30 s");

@@ -4,6 +4,7 @@ import * as api from "../api";
 import { cmdText, hostKey, hostLabel, lastRunText, machineLine, timeText } from "../hub";
 import { shownName } from "../format";
 import { latest, type NeedsItem } from "../needsYou";
+import { MAC } from "../system";
 import type { AccountStatus, HubJob, LogTimeFormat, Machine, StatusPayload } from "../types";
 import type { HubData } from "../useHub";
 import { OpenButton, SIGN_IN_NOTE } from "./Accounts";
@@ -202,7 +203,7 @@ export default function NeedsDetails(p: DetailProps) {
       <Body arming={p.arming} action={main} note={failed}>
         {(daemon === "turnedOff" || daemon === "translocated") && (
           <p>
-            {daemon === "turnedOff" ? "The background hub is turned off in Login Items. Turn on lydrad there."
+            {daemon === "turnedOff" ? (MAC ? "The background hub is turned off in Login Items. Turn on lydrad there." : "The background hub is turned off.")
               : "Move Lydra to Applications and open it again. The background hub can't start from a download folder."}
           </p>
         )}

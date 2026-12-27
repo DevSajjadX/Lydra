@@ -110,7 +110,45 @@ pub async fn banner(title: &str, message: &str) -> Result<(), String> {
     }
 }
 
-#[cfg(any(not(target_os = "macos"), test))]
+/// Desktop banner through the session's notification service.
+#[cfg(all(target_os = "linux", not(test)))]
+pub async fn banner(title: &str, message: &str) -> Result<(), String> {
+    let (title, message) = (title.to_string(), message.to_string());
+    let run = tokio::task::spawn_blocking(move || {
+        // Most services read the body as markup: a link or a `<` from an agent must show as text.
+        let plain = notify_rust::get_capabilities().is_ok_and(|c| !c.iter().any(|c| c == "body-markup"));
+        let body = if plain { message } else { message.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;") };
+        notify_rust::Notification::new()
+            // Not the app's own name, and no desktop entry hint: GNOME removes the banner of an app it knows as soon as
+            // the sender leaves the bus, which is right after this call.
+            .appname("Lydra hub")
+            .icon("Lydra")
+            .summary(&title)
+            .body(&body)
+            .show()
+            .map(|_| ())
+    });
+    match tokio::time::timeout(TIMEOUT, run).await {
+        Err(_) => Err("timeout".into()),
+        Ok(Ok(Ok(()))) => Ok(()),
+        Ok(_) => Err("send".into()),
+    }
+}
+
+/// Can this machine show a banner? Linux needs a session bus, which a container does not have.
+pub fn can_banner() -> bool {
+    let set = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    match std::env::consts::OS {
+        "macos" => true,
+        "linux" => {
+            set("DBUS_SESSION_BUS_ADDRESS").is_some()
+                || set("XDG_RUNTIME_DIR").is_some_and(|d| std::path::Path::new(&d).join("bus").exists())
+        }
+        _ => false,
+    }
+}
+
+#[cfg(any(not(any(target_os = "macos", target_os = "linux")), test))]
 pub async fn banner(_title: &str, _message: &str) -> Result<(), String> {
     Err("unsupported".into())
 }

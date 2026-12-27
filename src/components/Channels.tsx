@@ -2,6 +2,7 @@
 import { useRef, type ReactNode } from "react";
 import { claimText, hostKey, hostLabel, namedLine, newerApi, timeText, versionText } from "../hub";
 import { latest } from "../needsYou";
+import { thisComputer } from "../system";
 import type { ChannelState, HubSource, Machine } from "../types";
 import { channelsOf, sourcesOf, type HubData } from "../useHub";
 import { KIND_LABEL, LEVEL_TEXT, REACH_TEXT, errorText } from "./ChannelParts";
@@ -243,7 +244,7 @@ export function ChannelList(p: ListProps & { onAdd: () => void }) {
     <div ref={roving.ref} className="chan-list" onFocus={roving.onFocus} onKeyDown={roving.onKeyDown}>
       <MachineGroups p={p} hit={new Set(rows.map((r) => r.k))} read={p.d.channels} errors={p.d.channelErrors} what="channels">
         {(g) => (
-          <ul className="note-list" role="list" aria-label={`Channels on ${g.m.name ?? "this Mac"}`}>
+          <ul className="note-list" role="list" aria-label={`Channels on ${g.m.name ?? thisComputer}`}>
             {rows.filter((r) => r.k === g.k).map((r) => <Row key={r.id} id={r.id} p={p} away={r.away}><ChannelTexts c={r.c} /></Row>)}
           </ul>
         )}
@@ -279,7 +280,7 @@ function SourceTexts({ s, m }: { s: HubSource; m: Machine }) {
     <>
       <span className="job-top"><b className="mono"><Dotted id={s.source} /></b>{noJob && <span className="job-next tag off">No job</span>}</span>
       {line && <span className="lrow-sub">{line}</span>}
-      {from && <span className="lrow-sub">From {from}, sent by {m.name ?? "this Mac"}</span>}
+      {from && <span className="lrow-sub">From {from}, sent by {m.name ?? thisComputer}</span>}
     </>
   );
 }
@@ -309,9 +310,9 @@ export function SourceList(p: ListProps) {
           const rest = mine.filter((r) => !inChanged(r));
           return (
             <>
-              {list(mine.filter(inChanged), `Sources on ${g.m.name ?? "this Mac"}`)}
+              {list(mine.filter(inChanged), `Sources on ${g.m.name ?? thisComputer}`)}
               {rest.length > 0 && <h3 className="group-h" data-slide={`rest ${g.k}`}>Following the defaults ({rest.length})</h3>}
-              {list(rest, `Sources following the defaults on ${g.m.name ?? "this Mac"}`)}
+              {list(rest, `Sources following the defaults on ${g.m.name ?? thisComputer}`)}
             </>
           );
         }}

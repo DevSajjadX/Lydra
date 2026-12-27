@@ -45,7 +45,7 @@ impl Ops for SystemOps<'_> {
     }
 
     #[cfg(target_os = "macos")]
-    fn raise(&self, pid: u32) {
+    fn raise(&self, pid: u32, _: &LaunchSpec) -> Result<(), OpsError> {
         // AppKit, not System Events: bringing another app forward needs no Automation permission this way.
         use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
         if let Some(app) =
@@ -53,6 +53,7 @@ impl Ops for SystemOps<'_> {
         {
             app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
         }
+        Ok(())
     }
 
     #[cfg(target_os = "macos")]
@@ -72,23 +73,51 @@ impl Ops for SystemOps<'_> {
         rc == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
     }
 
-    // shortcut: Open only works on macOS. Windows needs the end-session quit and its launcher paths (spike 0.3,
-    // pending); Linux has no spike yet. Each stub returns Unsupported. Retire them when their spike passes.
-    #[cfg(not(target_os = "macos"))]
-    fn launch(&self, _: &LaunchSpec) -> Result<(), OpsError> {
-        Err(OpsError::Unsupported(
-            "shortcut: launch waits for spike 0.3",
-        ))
+    #[cfg(windows)]
+    fn launch(&self, spec: &LaunchSpec) -> Result<(), OpsError> {
+        let local = std::env::var_os("LOCALAPPDATA")
+            .ok_or_else(|| OpsError::Failed("Could not start Claude: LOCALAPPDATA is not set.".into()))?;
+        // Not `Path::exists`: the alias is a special link that Windows may refuse to follow.
+        let exists = |p: &Path| std::fs::symlink_metadata(p).is_ok();
+        let (program, args) = windows_command(spec, Path::new(&local), &exists)?;
+        std::process::Command::new(program)
+            .args(args)
+            .spawn()
+            .map(drop)
+            .map_err(|e| OpsError::Failed(format!("Could not start Claude: {e}")))
     }
 
-    #[cfg(not(target_os = "macos"))]
-    fn raise(&self, _: u32) {}
+    #[cfg(not(any(target_os = "macos", windows)))]
+    fn launch(&self, spec: &LaunchSpec) -> Result<(), OpsError> {
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("claude-desktop")
+            .args(data_dir_arg(spec))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => {
+                    OpsError::Failed("Could not find Claude. Install Claude for Linux, then try again.".into())
+                }
+                _ => OpsError::Failed(format!("Could not start Claude: {e}")),
+            })?;
+        // Linux keeps an ended child in the process list until its parent waits for it.
+        std::thread::spawn(move || child.wait());
+        Ok(())
+    }
 
+    /// A second start on a folder in use hands over to the window that has it.
+    #[cfg(not(target_os = "macos"))]
+    fn raise(&self, _: u32, spec: &LaunchSpec) -> Result<(), OpsError> {
+        self.launch(spec)
+    }
+
+    // shortcut: no quit off macOS. Restart Manager (`RmShutdown`, flags 0) quits Claude politely. Add it with
+    // Windows sync: without sync nothing is pending, so Open never quits a window.
     #[cfg(not(target_os = "macos"))]
     fn quit(&self, _: u32) -> Result<(), OpsError> {
-        Err(OpsError::Unsupported(
-            "shortcut: Windows end-session quit waits for spike 0.3",
-        ))
+        Err(OpsError::Unsupported("quit waits for sync on this system"))
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -129,16 +158,57 @@ pub fn stop_session(_: u32, _: f64) -> Result<(), String> {
 /// `open -n -a Claude [--args --user-data-dir=<root>]`: a new instance, with its own data dir unless it is the default.
 pub fn mac_open_args(spec: &LaunchSpec) -> Vec<String> {
     let mut a: Vec<String> = ["-n", "-a", "Claude"].map(String::from).into();
-    if let Some(d) = &spec.user_data_dir {
+    if let Some(d) = data_dir_arg(spec) {
         a.push("--args".into());
-        a.push(format!("--user-data-dir={}", d.display()));
+        a.push(d);
     }
     a
+}
+
+/// The program and arguments that start Claude on Windows: the app package's alias, else the older installer's program.
+/// `local` is `%LOCALAPPDATA%`; `exists` is a parameter so tests need no install.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn windows_command(
+    spec: &LaunchSpec,
+    local: &Path,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Result<(PathBuf, Vec<String>), OpsError> {
+    let alias = local.join("Microsoft").join("WindowsApps").join("claude-desktop.exe");
+    let older = local.join("AnthropicClaude").join("claude.exe");
+    let program = [alias, older].into_iter().find(|p| exists(p)).ok_or_else(|| {
+        OpsError::Failed("Could not find Claude. Install it, or turn on its alias in Windows Settings, Apps, Advanced app settings, App execution aliases.".into())
+    })?;
+    // `Command` quotes an argument with spaces itself.
+    Ok((program, data_dir_arg(spec).into_iter().collect()))
+}
+
+/// `--user-data-dir=<root>`, or nothing for the default account.
+fn data_dir_arg(spec: &LaunchSpec) -> Option<String> {
+    spec.user_data_dir.as_ref().map(|d| format!("--user-data-dir={}", d.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_starts_the_alias_then_the_older_install() {
+        let local = Path::new("local");
+        let alias = local.join("Microsoft").join("WindowsApps").join("claude-desktop.exe");
+        let older = local.join("AnthropicClaude").join("claude.exe");
+        let run = |dir: Option<&str>, there: &[&PathBuf]| {
+            let spec = LaunchSpec { user_data_dir: dir.map(PathBuf::from) };
+            windows_command(&spec, local, &|p| there.iter().any(|t| *t == p))
+        };
+        assert_eq!(run(None, &[&alias, &older]), Ok((alias.clone(), vec![])));
+        assert_eq!(run(None, &[&older]), Ok((older, vec![])));
+        assert_eq!(
+            run(Some(r"C:\Users\A B\.lydra\Claude-work"), &[&alias]),
+            Ok((alias, vec![r"--user-data-dir=C:\Users\A B\.lydra\Claude-work".to_string()]))
+        );
+        let Err(OpsError::Failed(m)) = run(None, &[]) else { panic!("found a missing Claude") };
+        assert!(m.starts_with("Could not find Claude."), "{m}");
+    }
 
     #[test]
     fn the_default_account_opens_without_user_data_dir() {

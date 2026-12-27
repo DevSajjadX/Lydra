@@ -1,21 +1,21 @@
-//! The window's view of the hub: this Mac's lydrad (owner token) and the saved remote hosts (their own tokens),
+//! The window's view of the hub: this computer's lydrad (owner token) and the saved remote hosts (their own tokens),
 //! through `hub::client`. Only lydrad writes the hub store; this module only calls the API (ADR 0002).
 //! One `hub` command takes a named operation, so the hub client is compiled out in one place on Windows.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use crate::state::AppState;
 use serde::Deserialize;
 use serde_json::Value;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 use tauri::Manager;
 use tauri::AppHandle;
 
-/// The settings key of this Mac's lydrad. Host names are `[a-z0-9-]`, so it never collides.
-#[cfg(target_os = "macos")]
+/// The settings key of this computer's lydrad. Host names are `[a-z0-9-]`, so it never collides.
+#[cfg(unix)]
 pub const LOCAL: &str = ".";
 
 // No `Debug`: the variants carry tokens and secret values.
 #[derive(Deserialize)]
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[cfg_attr(not(unix), allow(dead_code))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Op {
     /// The saved hosts, this Mac first, with no call to any of them.
@@ -67,29 +67,29 @@ pub enum Op {
     Sessions,
     StopSession { pid: u32, start: f64 },
     InstallDaemon,
-    /// Reveals a local notification's `open_path` in Finder. Absolute paths only. It never opens or runs the file.
+    /// Shows where a local notification's `open_path` is, in the file manager. Absolute paths only. It never opens or runs the file.
     OpenPath { path: String },
 }
 
 #[tauri::command]
 pub async fn hub(app: AppHandle, op: Op) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     {
         imp::run(&app, op).await
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(unix))]
     {
         let _ = (app, op);
-        Err("The background hub runs on macOS only.".into())
+        Err("The background hub does not run on Windows yet.".into())
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 fn settings_key(host: &Option<String>) -> String {
     host.clone().unwrap_or_else(|| LOCAL.into())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod imp {
     use super::*;
     use hub::client::{Client, ClientErr};
@@ -227,12 +227,14 @@ mod imp {
                     }
                     Err(e) => Some(e.to_string()),
                 };
+                // Linux asks systemd, which is a process of its own.
+                let daemon = tauri::async_runtime::spawn_blocking(crate::daemon::status).await.map_err(|e| e.to_string())?;
                 let state = app.state::<AppState>();
                 let (last_read, read_ids) = {
                     let s = state.settings.lock().unwrap();
                     (s.last_read.clone(), s.read_ids.clone())
                 };
-                Ok(json!({ "machines": out, "lastRead": last_read, "readIds": read_ids, "daemon": crate::daemon::status(), "hostsError": hosts_error }))
+                Ok(json!({ "machines": out, "lastRead": last_read, "readIds": read_ids, "daemon": daemon, "hostsError": hosts_error }))
             }
             Op::MachineStatus { host: None } => Ok(machine(None, None, None).await),
             Op::MachineStatus { host: Some(name) } => {
@@ -475,6 +477,8 @@ mod imp {
                 let a = crate::adopt::describe(&dir, &[label]).pop().ok_or("not found")?;
                 Ok(json!({ "lines": crate::adopt::log_tail(&a, &home, 20)? }))
             }
+            // shortcut: finding a session's account off macOS needs its own spike. The window hides the page until then.
+            Op::Sessions if !cfg!(target_os = "macos") => Ok(json!([])),
             Op::Sessions => {
                 let state = app.state::<AppState>();
                 let accounts = state.accounts().unwrap_or_default();
@@ -492,21 +496,34 @@ mod imp {
                 Ok(json!({}))
             }
             Op::OpenPath { path } => {
-                // `-R` only reveals: an agent-supplied path must never launch an app or script. An absolute
-                // path cannot be read as an option. Finder does the work, so Lydra reads nothing itself.
-                if !path.starts_with('/') {
+                // An agent-supplied path must never launch an app or script: only its folder opens. An absolute path
+                // cannot be read as an option.
+                let file = std::path::Path::new(&path);
+                if !file.is_absolute() {
                     return Err("Only a full path can be shown.".into());
                 }
                 let home = app.path().home_dir().map_err(|_| "no home folder")?;
-                if hub::jobs::is_protected(std::path::Path::new(&path), &home) {
+                if hub::jobs::is_protected(file, &home) {
                     return Err("This file is in a protected folder. Open it from Finder.".into());
                 }
-                let ok = std::process::Command::new("/usr/bin/open").arg("-R").arg(&path).status().is_ok_and(|s| s.success());
-                ok.then(|| json!({})).ok_or_else(|| "Could not show it in Finder.".to_string())
+                if cfg!(target_os = "macos") {
+                    // `-R` only reveals. Finder does the work, so Lydra reads nothing itself.
+                    let ok = std::process::Command::new("/usr/bin/open").arg("-R").arg(file).status().is_ok_and(|s| s.success());
+                    return ok.then(|| json!({})).ok_or_else(|| "Could not show it in Finder.".to_string());
+                }
+                let folder = file.parent().filter(|p| p.is_dir()).ok_or("The folder no longer exists.")?;
+                // On some desktops this ends only when the file manager does.
+                let open = tokio::process::Command::new("xdg-open").arg(folder).status();
+                match tokio::time::timeout(Duration::from_secs(3), open).await {
+                    Ok(Ok(s)) if s.success() => Ok(json!({})),
+                    Err(_) => Ok(json!({})),
+                    _ => Err("No file manager opened.".into()),
+                }
             }
             Op::InstallDaemon => {
-                let state = app.state::<AppState>();
-                Ok(json!(crate::daemon::ensure(&|m| state.log(m))))
+                let app = app.clone();
+                let st = tauri::async_runtime::spawn_blocking(move || crate::daemon::turn_on(&|m| app.state::<AppState>().log(m)));
+                Ok(json!(st.await.map_err(|e| e.to_string())?))
             }
         }
     }

@@ -4,6 +4,17 @@ All notable changes to Lydra are documented here.
 
 Format: one `## [version]` heading per release. The lines under it, until the next heading, are that release's notes.
 
+## [Unreleased]
+
+## What's new
+
+- Linux: Lydra opens your Claude accounts, each in its own window.
+- Linux: jobs, notifications, channels, Needs You and machines work, and so does the `lydra` command. They run in the background as a systemd service for your user, and Lydra turns it on the first time you open it.
+
+## Upgrade notes
+
+- If you start `lydrad` yourself on Linux, outside Docker, it now keeps its data in `~/.local/share/io.github.esi-abolfazl.lydra/hub`, not in `/data`. Set `LYDRA_HOME=/data` to keep the old folder. The Docker image doesn't change.
+
 ## [0.7.0]
 
 ## What's new

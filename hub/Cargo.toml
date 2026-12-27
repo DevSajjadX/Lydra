@@ -36,6 +36,9 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+notify-rust = "4.19"
+
 [features]
 # Off by default: src-tauri ships a `lydrad` wrapper, and two same-named bins in one workspace collide in target/.
 bin = []
