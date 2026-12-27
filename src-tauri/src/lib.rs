@@ -118,18 +118,21 @@ pub fn run() {
             let h = handle.clone();
             let start_hub = move || {
                 let state = h.state::<AppState>();
+                #[cfg(windows)]
+                if let Err(e) = h.path().home_dir().map_err(|_| "no home folder".to_string()).and_then(|home| cli_install::refresh(&home)) {
+                    state.log(&format!("lydra command: {e}"));
+                }
                 let st = daemon::ensure(&|m| state.log(m));
                 if st != daemon::DaemonState::Unsupported {
                     state.log(&format!("lydrad: {st:?}"));
                 }
-                #[cfg(unix)]
                 if st == daemon::DaemonState::Enabled {
                     let h = h.clone();
                     tauri::async_runtime::spawn(daemon::restart_if_stale(move |m| h.state::<AppState>().log(m)));
                 }
             };
-            // systemd can answer slowly, and the window must not wait for it.
-            if cfg!(target_os = "linux") {
+            // systemd can answer slowly, a start on Windows takes a moment, and the window must not wait for either.
+            if !cfg!(target_os = "macos") {
                 std::thread::spawn(start_hub);
             } else {
                 start_hub();

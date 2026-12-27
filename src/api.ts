@@ -39,7 +39,7 @@ export const onNavigate = (cb: (page: string) => void): Promise<UnlistenFn> =>
 export const logMessage = (message: string) => invoke<void>("log_message", { message });
 /** Quit for real (the window install step on Windows runs first). */
 export const quitApp = () => invoke<void>("quit_app");
-/** Links `~/.local/bin/lydra` to the bundled command line tool. Resolves with the link path. */
+/** Installs the `lydra` command. Resolves with its path. */
 export const installCli = () => invoke<string>("install_cli");
 export type { DaemonState } from "./types";
 export const openLoginItems = () => invoke<void>("open_login_items");

@@ -1,21 +1,16 @@
 //! The window's view of the hub: this computer's lydrad (owner token) and the saved remote hosts (their own tokens),
 //! through `hub::client`. Only lydrad writes the hub store; this module only calls the API (ADR 0002).
-//! One `hub` command takes a named operation, so the hub client is compiled out in one place on Windows.
-#[cfg(unix)]
 use crate::state::AppState;
 use serde::Deserialize;
 use serde_json::Value;
-#[cfg(unix)]
 use tauri::Manager;
 use tauri::AppHandle;
 
 /// The settings key of this computer's lydrad. Host names are `[a-z0-9-]`, so it never collides.
-#[cfg(unix)]
 pub const LOCAL: &str = ".";
 
 // No `Debug`: the variants carry tokens and secret values.
 #[derive(Deserialize)]
-#[cfg_attr(not(unix), allow(dead_code))]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Op {
     /// The saved hosts, this Mac first, with no call to any of them.
@@ -71,25 +66,24 @@ pub enum Op {
     OpenPath { path: String },
 }
 
-#[tauri::command]
-pub async fn hub(app: AppHandle, op: Op) -> Result<Value, String> {
-    #[cfg(unix)]
-    {
-        imp::run(&app, op).await
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = (app, op);
-        Err("The background hub does not run on Windows yet.".into())
-    }
+/// A path with a drive letter, or None. Windows signs in to the server of a network path (`\\\\server`, `//server`) just to
+/// look at it, so a path from an agent could send the user's password hash to another computer.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn drive_path(path: &str) -> Option<&std::path::Path> {
+    let b = path.as_bytes();
+    let drive = b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/');
+    (drive && !path.contains('"')).then(|| path.as_ref())
 }
 
-#[cfg(unix)]
+#[tauri::command]
+pub async fn hub(app: AppHandle, op: Op) -> Result<Value, String> {
+    imp::run(&app, op).await
+}
+
 fn settings_key(host: &Option<String>) -> String {
     host.clone().unwrap_or_else(|| LOCAL.into())
 }
 
-#[cfg(unix)]
 mod imp {
     use super::*;
     use hub::client::{Client, ClientErr};
@@ -506,18 +500,32 @@ mod imp {
                 if hub::jobs::is_protected(file, &home) {
                     return Err("This file is in a protected folder. Open it from Finder.".into());
                 }
-                if cfg!(target_os = "macos") {
-                    // `-R` only reveals. Finder does the work, so Lydra reads nothing itself.
-                    let ok = std::process::Command::new("/usr/bin/open").arg("-R").arg(file).status().is_ok_and(|s| s.success());
-                    return ok.then(|| json!({})).ok_or_else(|| "Could not show it in Finder.".to_string());
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    let file = drive_path(&path).ok_or("Only a file on this computer can be shown.")?;
+                    // A file that is gone still has its folder.
+                    let at = [Some(file), file.parent()].into_iter().flatten().find(|p| p.exists()).ok_or("The folder no longer exists.")?;
+                    // `/select` only reveals. Explorer reads its own quotes, and its exit code is 1 when it worked.
+                    let arg = format!("/select,\"{}\"", at.display().to_string().replace('/', r"\"));
+                    let shown = std::process::Command::new("explorer.exe").raw_arg(arg).spawn();
+                    shown.map(|_| json!({})).map_err(|_| "Could not show it in File Explorer.".to_string())
                 }
-                let folder = file.parent().filter(|p| p.is_dir()).ok_or("The folder no longer exists.")?;
-                // On some desktops this ends only when the file manager does.
-                let open = tokio::process::Command::new("xdg-open").arg(folder).status();
-                match tokio::time::timeout(Duration::from_secs(3), open).await {
-                    Ok(Ok(s)) if s.success() => Ok(json!({})),
-                    Err(_) => Ok(json!({})),
-                    _ => Err("No file manager opened.".into()),
+                #[cfg(not(windows))]
+                {
+                    if cfg!(target_os = "macos") {
+                        // `-R` only reveals. Finder does the work, so Lydra reads nothing itself.
+                        let ok = std::process::Command::new("/usr/bin/open").arg("-R").arg(file).status().is_ok_and(|s| s.success());
+                        return ok.then(|| json!({})).ok_or_else(|| "Could not show it in Finder.".to_string());
+                    }
+                    let folder = file.parent().filter(|p| p.is_dir()).ok_or("The folder no longer exists.")?;
+                    // On some desktops this ends only when the file manager does.
+                    let open = tokio::process::Command::new("xdg-open").arg(folder).status();
+                    match tokio::time::timeout(Duration::from_secs(3), open).await {
+                        Ok(Ok(s)) if s.success() => Ok(json!({})),
+                        Err(_) => Ok(json!({})),
+                        _ => Err("No file manager opened.".into()),
+                    }
                 }
             }
             Op::InstallDaemon => {
@@ -526,5 +534,16 @@ mod imp {
                 Ok(json!(st.await.map_err(|e| e.to_string())?))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_network_path_is_never_shown() {
+        for bad in [r"\\server\share\x", "//server/share/x", r"\\?\UNC\server\share", r"C:x", "C:\\a\" /root,\\\\server"] {
+            assert!(super::drive_path(bad).is_none(), "{bad}");
+        }
+        assert!(super::drive_path(r"C:\a b, c\x.txt").is_some());
     }
 }

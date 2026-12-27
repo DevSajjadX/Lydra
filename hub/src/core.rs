@@ -28,6 +28,8 @@ pub struct Hub {
     append: Mutex<()>,
     /// Set once at shutdown: `runner::start` refuses from then on.
     pub shutting_down: AtomicBool,
+    /// Asks lydrad to stop (`POST /v1/shutdown`, Windows only).
+    pub shutdown: tokio::sync::Notify,
     /// Serializes job removal against `runner::start`.
     pub jobs: Mutex<()>,
     /// The `remote` config; the HTTPS listener task follows it.
@@ -68,6 +70,7 @@ impl Hub {
             ids: Mutex::new(Ids { last, in_flight: BTreeSet::new() }),
             append: Mutex::new(()),
             shutting_down: AtomicBool::new(false),
+            shutdown: Default::default(),
             jobs: Mutex::new(()),
             store,
             host,

@@ -6,7 +6,7 @@ Tray app that runs several Claude desktop accounts side by side, syncs their ses
 
 - **Tauri 2** (Rust backend) and **React + Vite + TypeScript** frontend, the same as Qanary.
 - Claude code lives in one module (`claude/`). There is no adapter interface.
-- The hub lives in the `hub/` crate (no Tauri dependency): store, channels, scheduler, runner, API, CLI and MCP. `lydrad` runs on macOS (SMAppService), on Linux (a systemd user service that `daemon.rs` writes) and in Docker. Windows does not have it yet.
+- The hub lives in the `hub/` crate (no Tauri dependency): store, channels, scheduler, runner, API, CLI and MCP. `lydrad` runs on macOS (SMAppService), on Linux (a systemd user service that `daemon.rs` writes), on Windows (a `Run` entry, and the app starts it again after a crash) and in Docker.
 - Lydra is a companion to usage-band. It works alone.
 
 ## Build / run
@@ -35,7 +35,7 @@ Lydra never reads, copies, stores or sends Claude tokens or cookies.
 
 - It asks for no Claude sign-in.
 - Its only network calls go to the update check, the user's channels and the user's own hosts.
-- Hub secrets live only in `secrets.json`, `clients/hosts.json`, `owner.token`, `agent.token` and `agents/<slug>.token` (all mode 600), and never reach a log (ADR 0002).
+- Hub secrets live only in `secrets.json`, `clients/hosts.json`, `owner.token`, `agent.token` and `agents/<slug>.token` (all mode 600; on Windows the profile folder protects them), and never reach a log (ADR 0002).
 - Never add code that breaks this rule.
 
 ## Releases

@@ -10,6 +10,7 @@ Format: one `## [version]` heading per release. The lines under it, until the ne
 
 - Linux: Lydra opens your Claude accounts, each in its own window.
 - Linux: jobs, notifications, channels, Needs You and machines work, and so does the `lydra` command. They run in the background as a systemd service for your user, and Lydra turns it on the first time you open it.
+- Windows: jobs, notifications, channels, Needs You and machines work, and so does the `lydra` command. They run in the background from your login on, and Lydra turns them on the first time you open it.
 
 ## Upgrade notes
 

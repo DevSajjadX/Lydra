@@ -430,7 +430,7 @@ pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-/// Links `~/.local/bin/lydra` to the bundled CLI. Returns the link path.
+/// Installs the `lydra` command (`cli_install`). Returns its path.
 #[tauri::command]
 pub fn install_cli(app: AppHandle) -> Result<String, String> {
     let home = app.path().home_dir().map_err(|_| "no home folder".to_string())?;

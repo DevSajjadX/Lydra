@@ -209,7 +209,7 @@ const without = <T,>(o: Record<string, T>, key: string): Record<string, T> => {
   return rest;
 };
 
-export function useHub(enabled: boolean, wantSources = false) {
+export function useHub(wantSources = false) {
   const [d, setD] = useState<HubData>(EMPTY);
   /** The window's one list of failures that nothing else shows any more, newest first. */
   const [fails, setFails] = useState<Failure[]>([]);
@@ -539,7 +539,6 @@ export function useHub(enabled: boolean, wantSources = false) {
   }, [purge]);
 
   const refresh = useCallback(async () => {
-    if (!enabled) return;
     const here = Promise.allSettled([readHost(null), readChannels(null)]);
     // The menu bar needs neither of these.
     const hidden = isHidden();
@@ -590,10 +589,9 @@ export function useHub(enabled: boolean, wantSources = false) {
       }
     }).then(() => local);
     await Promise.allSettled([here, adopted, sessions, hosts]);
-  }, [enabled, once, readHost, readChannels, readAdopted, readStatus, purge]);
+  }, [once, readHost, readChannels, readAdopted, readStatus, purge]);
 
   useEffect(() => {
-    if (!enabled) return;
     void refresh();
     const t = setInterval(() => void refresh(), REFRESH_MS);
     // One opening can raise both events: the second one is skipped.
@@ -613,7 +611,7 @@ export function useHub(enabled: boolean, wantSources = false) {
       window.removeEventListener("focus", wake);
       document.removeEventListener("visibilitychange", wake);
     };
-  }, [enabled, refresh]);
+  }, [refresh]);
 
   // A view that shows sources opened: read them now, not at the next poll.
   useEffect(() => {

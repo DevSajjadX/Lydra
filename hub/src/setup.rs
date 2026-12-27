@@ -12,14 +12,19 @@ pub const OTHER_WAYS: &str = if cfg!(target_os = "macos") {
 /// The window lists launchd jobs on macOS only.
 pub const SHOWN: &str = if cfg!(target_os = "macos") { " Lydra shows launchd and cron tasks read only." } else { "" };
 
-/// Where "Install command line tool" links the CLI.
+/// Where "Install command line tool" links the CLI. Windows gets a copy.
 pub fn cli_path(home: &Path) -> PathBuf {
-    home.join(".local/bin/lydra")
+    if cfg!(windows) {
+        home.join(r".lydra\bin\lydra.exe")
+    } else {
+        home.join(".local/bin/lydra")
+    }
 }
 
 /// Setup for one agent app (`app` is its slug): the MCP command for that app, using its own token.
 pub fn agent_setup(cli: &Path, app: &str) -> String {
-    let c = cli.display();
+    let path = cli.display().to_string();
+    let c = if path.contains(' ') { format!("\"{path}\"") } else { path.clone() };
     let mcp = match app {
         // The Claude app and the Claude CLI read the same user MCP list: the last one added wins.
         "claude-app" | "claude-cli" => format!(
@@ -27,7 +32,12 @@ pub fn agent_setup(cli: &Path, app: &str) -> String {
              The Claude app and the Claude CLI share this entry. The last app you add wins.\n"
         ),
         "codex" => format!("Codex:\n  codex mcp add lydra -- {c} mcp --app {app}\n"),
-        "cursor" => format!("Cursor:\n  cursor --add-mcp '{{\"name\":\"lydra\",\"command\":\"{c}\",\"args\":[\"mcp\",\"--app\",\"{app}\"]}}'\n"),
+        // PowerShell and cmd quote differently, and neither passes JSON through unchanged.
+        "cursor" if cfg!(windows) => format!(
+            "Cursor, in %USERPROFILE%\\.cursor\\mcp.json:\n  {{\"mcpServers\":{{\"lydra\":{{\"command\":{},\"args\":[\"mcp\",\"--app\",\"{app}\"]}}}}}}\n",
+            serde_json::json!(path)
+        ),
+        "cursor" => format!("Cursor:\n  cursor --add-mcp '{{\"name\":\"lydra\",\"command\":\"{path}\",\"args\":[\"mcp\",\"--app\",\"{app}\"]}}'\n"),
         _ => format!("MCP server command:\n  {c} mcp --app {app}\n"),
     };
     format!(

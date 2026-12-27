@@ -1,5 +1,5 @@
 //! The one API client of the hub: CLI, MCP and the window all call it.
-//! Local hosts use the unix socket; remote hosts use HTTPS pinned to a certificate fingerprint.
+//! The local host uses the unix socket (Windows: pinned HTTPS on 127.0.0.1); remote hosts use HTTPS pinned to a certificate fingerprint.
 //! Errors carry a kind only, never the token or reqwest's error text (it holds the URL).
 use crate::hosts::{self, Host};
 use crate::store::Store;
@@ -124,6 +124,30 @@ fn pinned_http(expected: Option<String>) -> Result<(reqwest::Client, Arc<Pin>), 
     Ok((http, pin))
 }
 
+type Transport = (reqwest::Client, String, Option<Arc<Pin>>);
+
+#[cfg(unix)]
+fn local_http(store: &Store) -> Result<Transport, ClientErr> {
+    crate::tls::init();
+    let http = reqwest::Client::builder()
+        .timeout(TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .unix_socket(store.socket())
+        .build()
+        .map_err(|_| ClientErr::Net("client".into()))?;
+    Ok((http, "http://lydrad".into(), None))
+}
+
+/// Pinned to the store's own certificate: another user of this computer can take the port after a crash, and must not
+/// get the token.
+#[cfg(windows)]
+fn local_http(store: &Store) -> Result<Transport, ClientErr> {
+    let port: u16 = std::fs::read_to_string(store.port()).ok().and_then(|p| p.trim().parse().ok()).ok_or(ClientErr::Down)?;
+    let fp = crate::tls::existing_fingerprint(&store.tls_dir()).map_err(|_| ClientErr::Down)?;
+    let (http, pin) = pinned_http(Some(fp))?;
+    Ok((http, format!("https://127.0.0.1:{port}"), Some(pin)))
+}
+
 pub struct Client {
     http: reqwest::Client,
     base: String,
@@ -220,14 +244,8 @@ impl Client {
                 .map(|t| t.trim().to_string())
                 .map_err(|_| ClientErr::Invalid("no token for this agent app: add it in Lydra, Settings, Agent apps"))?,
         };
-        crate::tls::init();
-        let http = reqwest::Client::builder()
-            .timeout(TIMEOUT)
-            .redirect(reqwest::redirect::Policy::none())
-            .unix_socket(store.socket())
-            .build()
-            .map_err(|_| ClientErr::Net("client".into()))?;
-        Ok(Client { http, base: "http://lydrad".into(), token, local: true, pin: None, ctx: vec![] })
+        let (http, base, pin) = local_http(store)?;
+        Ok(Client { http, base, token, local: true, pin, ctx: vec![] })
     }
 
     pub fn remote(h: &Host) -> Result<Client, ClientErr> {
@@ -242,7 +260,8 @@ impl Client {
 
     fn net(&self, e: reqwest::Error) -> ClientErr {
         if self.pin.as_ref().is_some_and(|p| p.miss.load(Ordering::SeqCst)) {
-            return ClientErr::Pin;
+            // On this computer, another program has the port of a lydrad that ended.
+            return if self.local { ClientErr::Down } else { ClientErr::Pin };
         }
         let k = kind_of(e);
         if self.local && k == "connect" {

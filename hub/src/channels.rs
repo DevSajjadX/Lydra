@@ -85,8 +85,8 @@ pub async fn deliver(
     }
 }
 
-/// Must match `identifier` in `src-tauri/tauri.conf.json`: macOS shows the banner as that app.
-#[cfg(all(target_os = "macos", not(test)))]
+/// Must match `identifier` in `src-tauri/tauri.conf.json`: macOS and Windows show the banner as that app.
+#[cfg(all(any(target_os = "macos", windows), not(test)))]
 const BUNDLE_ID: &str = "io.github.esi-abolfazl.lydra";
 
 /// Desktop banner as the Lydra app, also used by the CLI when lydrad is down.
@@ -135,11 +135,33 @@ pub async fn banner(title: &str, message: &str) -> Result<(), String> {
     }
 }
 
+/// Desktop banner as the Lydra app. The text is set as text, never parsed as markup.
+#[cfg(all(windows, not(test)))]
+pub async fn banner(title: &str, message: &str) -> Result<(), String> {
+    static SET: std::sync::Once = std::sync::Once::new();
+    let (title, message) = (title.to_string(), message.to_string());
+    let run = tokio::task::spawn_blocking(move || {
+        // Windows drops the banner of an app it does not know. The installer's Start menu shortcut names Lydra, but the
+        // user can delete it.
+        SET.call_once(|| {
+            let key = windows_registry::CURRENT_USER.create(format!(r"Software\Classes\AppUserModelId\{BUNDLE_ID}"));
+            let _ = key.and_then(|k| k.set_string("DisplayName", "Lydra"));
+        });
+        // `subtitle` is the first line under the title; `body` would leave an empty one above it.
+        notify_rust::Notification::new().app_id(BUNDLE_ID).summary(&title).subtitle(&message).show().map(|_| ())
+    });
+    match tokio::time::timeout(TIMEOUT, run).await {
+        Err(_) => Err("timeout".into()),
+        Ok(Ok(Ok(()))) => Ok(()),
+        Ok(_) => Err("send".into()),
+    }
+}
+
 /// Can this machine show a banner? Linux needs a session bus, which a container does not have.
 pub fn can_banner() -> bool {
     let set = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
     match std::env::consts::OS {
-        "macos" => true,
+        "macos" | "windows" => true,
         "linux" => {
             set("DBUS_SESSION_BUS_ADDRESS").is_some()
                 || set("XDG_RUNTIME_DIR").is_some_and(|d| std::path::Path::new(&d).join("bus").exists())
@@ -148,7 +170,7 @@ pub fn can_banner() -> bool {
     }
 }
 
-#[cfg(any(not(any(target_os = "macos", target_os = "linux")), test))]
+#[cfg(any(not(any(target_os = "macos", target_os = "linux", windows)), test))]
 pub async fn banner(_title: &str, _message: &str) -> Result<(), String> {
     Err("unsupported".into())
 }

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { isHidden } from "../format";
 import { hostKey, hostLabel, isStderrLine, logLineText, namedLine, timeText, versionText } from "../hub";
-import { MAC, thisComputer, ThisComputer } from "../system";
+import { MAC, thisComputer, ThisComputer, WINDOWS } from "../system";
 import { PlaceLink } from "./Facts";
 import { type HubData } from "../useHub";
 import { Callout } from "./Views";
@@ -23,7 +23,7 @@ export async function startHub(): Promise<string | null> {
       notFound: "macOS did not find it in the app. Try again, or reinstall Lydra if it fails again",
       notRegistered: "macOS did not register it",
     };
-    return st === "enabled" || st === "starting" ? null : why[st] ?? `${MAC ? "macOS" : "systemd"} did not start it`;
+    return st === "enabled" || st === "starting" ? null : why[st] ?? `${MAC ? "macOS" : WINDOWS ? "Windows" : "systemd"} did not start it`;
   } catch (e) {
     return String(e);
   }
@@ -63,7 +63,7 @@ export function useHubFix(d: HubData, onChanged: () => void) {
     case "unsupported":
       return fix("The background hub isn't running. Development builds don't install it.");
     default:
-      return fix(`The background hub isn't running. ${MAC ? "macOS restarts it within a minute" : "systemd restarts it in a few seconds"}.`);
+      return fix(`The background hub isn't running. ${MAC ? "macOS restarts it within a minute" : WINDOWS ? "Lydra restarts it within a minute" : "systemd restarts it in a few seconds"}.`);
   }
 }
 

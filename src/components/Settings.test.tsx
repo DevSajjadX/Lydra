@@ -22,6 +22,7 @@ function setup(
       loginAvailable={over.loginAvailable ?? true}
       onChange={onChange as never}
       onAccounts={() => {}}
+      onAgents={() => {}}
       tell={() => {}}
       untell={() => {}}
       updater={over.updater ?? IDLE}
@@ -74,7 +75,7 @@ describe("Settings", () => {
   });
 
   it("offers an interval the file holds even when it is not in the list", () => {
-    render(<Settings settings={{ ...SAVED, syncIntervalSecs: 45 }} os="macos" syncEnabled syncActive loginAvailable onChange={vi.fn()} onAccounts={vi.fn()} tell={vi.fn()} untell={vi.fn()} updater={IDLE} />);
+    render(<Settings settings={{ ...SAVED, syncIntervalSecs: 45 }} os="macos" syncEnabled syncActive loginAvailable onChange={vi.fn()} onAccounts={vi.fn()} onAgents={vi.fn()} tell={vi.fn()} untell={vi.fn()} updater={IDLE} />);
     expect(screen.getByRole("combobox", { name: "Sync every" })).toHaveValue("45");
   });
 

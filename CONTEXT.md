@@ -63,7 +63,7 @@ The key exceptions are stored under: `job.<name>` for a job's notices, else the 
 _Avoid_: route key, source id
 
 **lydrad**:
-The headless daemon on one machine that records notifications, delivers them and runs jobs. It is the only writer of the hub store. On a Mac it starts at login; on a NAS or server it runs in Docker.
+The headless daemon on one machine that records notifications, delivers them and runs jobs. It is the only writer of the hub store. On your computer it starts at login; on a NAS or server it runs in Docker.
 _Avoid_: server, service, backend, agent
 
 **Host**:

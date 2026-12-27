@@ -13,7 +13,7 @@ Lydra keeps all your Claude desktop accounts open side by side, each in its own 
 
 The accounts in this picture are made up. The reset times and the Opus numbers come from an [optional extra](#nice-extras).
 
-Lydra is free and open source. It works best on macOS. Linux has everything except syncing between accounts and the list of live sessions. Windows gets the accounts and their limits, but no background jobs yet.
+Lydra is free and open source. It works best on macOS. Windows and Linux have everything except syncing between accounts and the list of live sessions.
 
 ## Install
 
@@ -55,7 +55,7 @@ A few things to know:
 
 ## Let your scripts and agents reach you
 
-On a Mac or on Linux, Lydra is also the place where your scripts and coding agents report to you. They can send you a notification or ask to run something on a schedule. An agent's job never runs until you've seen the exact command and approved it. If the agent changes the job later, you approve that too.
+Lydra is also the place where your scripts and coding agents report to you. They can send you a notification or ask to run something on a schedule. An agent's job never runs until you've seen the exact command and approved it. If the agent changes the job later, you approve that too.
 
 Whatever is waiting for you shows up under **Needs You**. Notifications can also go to Telegram or a webhook, and all of this keeps running when the window is closed.
 
@@ -74,6 +74,8 @@ lydra job add --name backup --at 02:00 --weekdays 1,2,3,4,5 -- /path/to/backup.s
 `lydra --help` has the rest.
 
 On Linux, this part runs as a systemd service for your user, so it needs a system with systemd. It stops when you log out and starts again when you log in. To turn it off, run `systemctl --user disable --now lydrad`. Lydra leaves it off until you turn it on again in the window. Removing the package stops it too.
+
+On Windows, it starts when you log in, and Lydra starts it again if it ever crashes while Lydra is open. To turn it off, open Task Manager, go to **Startup apps** and disable **Lydra background hub**. From your next login on it stays off, until you turn it on again in the window. When you stop a job on Windows, or it runs past its time limit, it ends at once and gets no chance to clean up.
 
 ## Add a home server
 

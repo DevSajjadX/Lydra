@@ -3,7 +3,6 @@
 use crate::store::write_atomic;
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -52,8 +51,15 @@ pub fn load() -> Result<Vec<Host>, String> {
 fn modify<T>(f: impl FnOnce(&mut Vec<Host>) -> T) -> Result<T, String> {
     let io = |e: std::io::Error| format!("hosts.json: {:?}", e.kind());
     let dir = dir()?;
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&dir).map_err(io)?;
-    let lock = std::fs::OpenOptions::new().create(true).append(true).mode(0o600).open(dir.join("hosts.lock")).map_err(io)?;
+    let (mut mkdir, mut open) = (std::fs::DirBuilder::new(), std::fs::OpenOptions::new());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::DirBuilderExt::mode(&mut mkdir, 0o700);
+        std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    }
+    mkdir.recursive(true).create(&dir).map_err(io)?;
+    // `read`: Windows refuses to lock a file that is open for append only.
+    let lock = open.create(true).read(true).append(true).open(dir.join("hosts.lock")).map_err(io)?;
     lock.lock_exclusive().map_err(io)?;
     let mut hosts = load()?;
     let out = f(&mut hosts);

@@ -35,8 +35,8 @@ interface Props {
   onChange: (patch: SettingsPatch) => Promise<S>;
   updater: Updater;
   onAccounts: () => void;
-  /** Opens "Agents and command line". Absent where there is no hub. */
-  onAgents?: () => void;
+  /** Opens "Agents and command line". */
+  onAgents: () => void;
   /** A save that fails after this page was left goes to the line of late failures. */
   tell: (here: { readonly current: boolean }, f: Failure) => void;
   untell: (gone: (f: Failure) => boolean) => void;
@@ -223,16 +223,14 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
         </div>
         {toggle("updates", "Install updates automatically", "Updates download in the background.", "autoUpdate")}
       </Group>
-      {onAgents && (
-        <section className="settings-group" aria-label="Agents and command line">
-          <div className="box">
-            <button type="button" className="row nav" data-row-id="cli" onClick={onAgents}>
-              <span className="text"><span>Agents and command line</span><span className="hint">Install the lydra command and connect agent apps.</span></span>
-              <ChevronRightIcon />
-            </button>
-          </div>
-        </section>
-      )}
+      <section className="settings-group" aria-label="Agents and command line">
+        <div className="box">
+          <button type="button" className="row nav" data-row-id="cli" onClick={onAgents}>
+            <span className="text"><span>Agents and command line</span><span className="hint">Install the lydra command and connect agent apps.</span></span>
+            <ChevronRightIcon />
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

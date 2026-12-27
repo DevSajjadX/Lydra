@@ -1,20 +1,25 @@
-//! Runs a job as lydrad's child: own process group, stdin `/dev/null`, output piped
-//! into `run.log`. On macOS the child is spawned with TCC responsibility disclaimed
+//! Runs a job as lydrad's child: own process group (Windows: own Job Object, `job_windows.rs`), stdin `/dev/null`,
+//! output piped into `run.log`. On macOS the child is spawned with TCC responsibility disclaimed
 //! (probe P0.5), so a folder prompt names the job's program, not Lydra.
 use crate::core::{now_secs, Hub};
 use crate::history::{JobRun, OutLine};
 use crate::jobs::{Job, RunRecord, RunState};
 use crate::log::RotatingLog;
 use std::collections::HashMap;
+#[cfg(unix)]
 use std::io;
+#[cfg(unix)]
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncRead, AsyncReadExt};
+#[cfg(unix)]
 use tokio::net::unix::pipe;
 use tokio::sync::mpsc;
+#[cfg(windows)]
+use crate::job_windows::spawn;
 
 const LOG_MAX: u64 = 512 * 1024;
 const KILL_AFTER: Duration = Duration::from_secs(10);
@@ -30,8 +35,9 @@ pub enum Reason {
     Shutdown,
 }
 
-enum Exit {
+pub(crate) enum Exit {
     Code(i32),
+    #[cfg_attr(windows, allow(dead_code))]
     Signal(i32),
 }
 
@@ -210,7 +216,7 @@ async fn exec(job: &Job, dir: &Path, rx: &mut mpsc::UnboundedReceiver<Reason>, t
         Ok(s) => s,
         Err(e) => return Outcome::Spawn(format!("{:?}", e.kind())),
     };
-    let pgid = sp.pid;
+    let group = sp.group;
     let log_file = dir.join("run.log");
     let mut pump = tokio::spawn(async move {
         pump(sp.out, sp.err, log_file, secret).await;
@@ -225,17 +231,17 @@ async fn exec(job: &Job, dir: &Path, rx: &mut mpsc::UnboundedReceiver<Reason>, t
         tokio::select! {
             s = &mut wait => break s,
             _ = &mut timeout, if why.is_none() => {
-                killpg(pgid, libc::SIGTERM);
+                group.stop();
                 kill_at.as_mut().reset(tokio::time::Instant::now() + KILL_AFTER);
                 why = Some(Outcome::Timeout);
             }
             r = rx.recv(), if why.is_none() => {
-                killpg(pgid, libc::SIGTERM);
+                group.stop();
                 kill_at.as_mut().reset(tokio::time::Instant::now() + KILL_AFTER);
                 why = Some(if r == Some(Reason::Shutdown) { Outcome::Interrupted } else { Outcome::Stopped });
             }
             _ = &mut kill_at, if why.is_some() => {
-                killpg(pgid, libc::SIGKILL);
+                group.kill();
                 kill_at.as_mut().reset(tokio::time::Instant::now() + far);
             }
         }
@@ -247,6 +253,7 @@ async fn exec(job: &Job, dir: &Path, rx: &mut mpsc::UnboundedReceiver<Reason>, t
     if let Some(w) = why {
         return w;
     }
+    group.release();
     match status {
         Ok(Exit::Code(c)) => Outcome::Exit(c),
         Ok(Exit::Signal(s)) => Outcome::Signal(s),
@@ -254,9 +261,24 @@ async fn exec(job: &Job, dir: &Path, rx: &mut mpsc::UnboundedReceiver<Reason>, t
     }
 }
 
-fn killpg(pgid: i32, sig: i32) {
-    // SAFETY: plain syscall on a group id we created.
-    unsafe { libc::killpg(pgid, sig) };
+/// The job's process group.
+#[cfg(unix)]
+struct Group(i32);
+
+#[cfg(unix)]
+impl Group {
+    fn signal(&self, sig: i32) {
+        // SAFETY: plain syscall on a group id we created.
+        unsafe { libc::killpg(self.0, sig) };
+    }
+    fn stop(&self) {
+        self.signal(libc::SIGTERM);
+    }
+    fn kill(&self) {
+        self.signal(libc::SIGKILL);
+    }
+    /// What the job left running goes on without lydrad already.
+    fn release(&self) {}
 }
 
 /// Child output to `run.log`, one line at a time; a line over 8 KB is split.
@@ -265,7 +287,7 @@ fn killpg(pgid: i32, sig: i32) {
 /// Limit (accepted): two pipes have no shared order; when both hold data at once, stdout is drained first,
 /// so a stderr line printed between stdout lines of one burst can land after them. A pty would
 /// keep the exact order but loses the stderr mark.
-async fn pump(mut out: pipe::Receiver, mut err: pipe::Receiver, path: PathBuf, secret: Option<String>) {
+async fn pump(mut out: impl AsyncRead + Unpin, mut err: impl AsyncRead + Unpin, path: PathBuf, secret: Option<String>) {
     let log = RotatingLog { path, max_bytes: LOG_MAX };
     let flush = |mark: &str, l: &[u8]| {
         let text = String::from_utf8_lossy(l);
@@ -312,8 +334,9 @@ async fn pump(mut out: pipe::Receiver, mut err: pipe::Receiver, path: PathBuf, s
     }
 }
 
+#[cfg(unix)]
 struct Spawned {
-    pid: i32,
+    group: Group,
     out: pipe::Receiver,
     err: pipe::Receiver,
     wait: tokio::task::JoinHandle<Exit>,
@@ -321,6 +344,7 @@ struct Spawned {
 
 /// Pipe with the read end non-blocking for tokio. Both ends close on exec, so a job
 /// started at the same moment does not inherit them (macOS: `POSIX_SPAWN_CLOEXEC_DEFAULT`).
+#[cfg(unix)]
 fn make_pipe() -> io::Result<(pipe::Receiver, OwnedFd)> {
     let mut fds = [0i32; 2];
     // SAFETY: `fds` holds two ints; fcntl runs on the fds pipe just made.
@@ -359,7 +383,7 @@ fn session_env() -> Vec<(String, String)> {
     read().unwrap_or_default()
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 fn spawn(job: &Job, cwd: &Path, token: Option<&str>) -> io::Result<Spawned> {
     use std::os::unix::process::ExitStatusExt;
     use std::process::Stdio;
@@ -393,7 +417,7 @@ fn spawn(job: &Job, cwd: &Path, token: Option<&str>) -> io::Result<Spawned> {
             Err(_) => Exit::Code(-1),
         }
     });
-    Ok(Spawned { pid, out, err, wait })
+    Ok(Spawned { group: Group(pid), out, err, wait })
 }
 
 #[cfg(target_os = "macos")]
@@ -503,7 +527,7 @@ fn spawn(job: &Job, cwd: &Path, token: Option<&str>) -> io::Result<Spawned> {
             };
         }
     });
-    Ok(Spawned { pid, out, err, wait })
+    Ok(Spawned { group: Group(pid), out, err, wait })
 }
 
 #[cfg(test)]
@@ -522,13 +546,17 @@ mod tests {
         assert!(s.recent.iter().all(|r| r.at == now));
     }
 
-    #[cfg(unix)]
     #[tokio::test]
     async fn stderr_lines_come_back_marked_as_errors() {
         let d = tempfile::tempdir().unwrap();
+        let sh = if cfg!(windows) {
+            [r"C:\Windows\System32\cmd.exe", "/c", "(echo out)& (echo bad)>&2& exit 3"]
+        } else {
+            ["/bin/sh", "-c", "echo out; echo bad >&2; exit 3"]
+        };
         let job: Job = serde_json::from_value(serde_json::json!({
             "v": 1, "name": "t", "schedule": {"every": "1h"},
-            "cmd": ["/bin/sh", "-c", "echo out; echo bad >&2; exit 3"],
+            "cmd": sh,
             "state": "enabled", "createdBy": "t"
         }))
         .unwrap();

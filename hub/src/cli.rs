@@ -4,7 +4,7 @@ use crate::client::{self, ClientErr};
 use crate::store::{self, Store};
 use crate::{hosts, tls};
 use serde_json::Value;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 
 const USAGE: &str = "usage: lydra [--host H | --app APP] [--by MODEL] <command>
   notify [--source S] [--open PATH] [--details TEXT] [--level L] [--] TITLE [MESSAGE]
@@ -363,68 +363,12 @@ fn job_patch(mut a: Vec<String>) -> Result<client::JobPatch, E> {
     Ok(client::JobPatch { every, at, weekdays, cmd, cwd, env, env_remove, timeout_secs })
 }
 
-/// The terminal settings to put back, for the SIGINT handler (a signal handler cannot reach a local).
-static SAVED_TERMIOS: std::sync::OnceLock<Saved> = std::sync::OnceLock::new();
-
-/// termios is plain data; the wrapper only exists to satisfy OnceLock's Sync bound.
-struct Saved(libc::termios);
-unsafe impl Sync for Saved {}
-unsafe impl Send for Saved {}
-
-extern "C" fn restore_and_exit(_: libc::c_int) {
-    if let Some(t) = SAVED_TERMIOS.get() {
-        // SAFETY: tcsetattr is async-signal-safe.
-        unsafe { libc::tcsetattr(0, libc::TCSANOW, &t.0) };
-    }
-    // SAFETY: _exit is async-signal-safe.
-    unsafe { libc::_exit(130) };
-}
-
-/// Echo is off while this lives. Drop (or Ctrl+C) restores the saved settings.
-struct EchoGuard {
-    saved: libc::termios,
-    old: libc::sighandler_t,
-}
-
-impl EchoGuard {
-    fn off(saved: libc::termios) -> Self {
-        let _ = SAVED_TERMIOS.set(Saved(saved));
-        let mut quiet = saved;
-        quiet.c_lflag &= !libc::ECHO;
-        // SAFETY: fd 0 and a valid termios; the handler is an extern "C" fn.
-        let old = unsafe {
-            libc::tcsetattr(0, libc::TCSANOW, &quiet);
-            libc::signal(libc::SIGINT, restore_and_exit as extern "C" fn(libc::c_int) as libc::sighandler_t)
-        };
-        EchoGuard { saved, old }
-    }
-}
-
-impl Drop for EchoGuard {
-    fn drop(&mut self) {
-        // SAFETY: restores what `off` changed; the terminal first, then the old handler.
-        unsafe {
-            libc::tcsetattr(0, libc::TCSANOW, &self.saved);
-            libc::signal(libc::SIGINT, self.old);
-        }
-    }
-}
-
 /// The host token, from a prompt with echo off in a terminal, else the first stdin line.
 /// Never an argument: argv shows in `ps` and in shell history.
 fn read_secret(tty: bool) -> Result<String, E> {
     let mut s = String::new();
     if tty {
-        print!("Token (from `lydra token show` on that host): ");
-        let _ = std::io::stdout().flush();
-        // SAFETY: termios calls on fd 0 with a zeroed struct that tcgetattr fills.
-        let mut t: libc::termios = unsafe { std::mem::zeroed() };
-        let got = unsafe { libc::tcgetattr(0, &mut t) } == 0;
-        let _guard = got.then(|| EchoGuard::off(t));
-        let r = std::io::stdin().read_line(&mut s);
-        drop(_guard);
-        println!();
-        r.map_err(|_| E::Fail("could not read the token".into()))?;
+        s = rpassword::prompt_password("Token (from `lydra token show` on that host): ").map_err(|_| E::Fail("could not read the token".into()))?;
     } else {
         std::io::stdin().read_line(&mut s).map_err(|_| E::Fail("could not read the token from stdin".into()))?;
     }
@@ -462,8 +406,7 @@ async fn hosts_cmd(mut a: Vec<String>) -> Result<(), E> {
         "add" => {
             let given = take(&mut a, "--fingerprint")?;
             let [name, url] = a.as_slice() else { return Err(E::Usage) };
-            // SAFETY: isatty only reads the state of file descriptor 0.
-            let tty = unsafe { libc::isatty(0) } == 1;
+            let tty = std::io::stdin().is_terminal();
             let mut h = hosts::Host { name: name.clone(), url: url.clone(), fingerprint: String::new(), token: String::new() };
             hosts::validate(&h).map_err(E::Fail)?;
             h.token = read_secret(tty)?;

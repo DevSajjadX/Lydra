@@ -308,7 +308,6 @@ input[role="switch"]:disabled { cursor: default; }
 .pin[data-arming] > .icon-btn:is(:hover, :active) { background: transparent; color: var(--dim); }
 
 /* Task warnings */
-.attention { display: flex; flex-direction: column; gap: var(--s2); }
 .callout {
   display: flex; gap: var(--s2); align-items: flex-start; margin: 0; font-size: var(--fs-small);
   padding: var(--s2) var(--s3); border-radius: var(--tile-radius); background: var(--tile-bg); border: 1px solid var(--tile-edge);

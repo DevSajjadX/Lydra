@@ -3,7 +3,7 @@ import { useState } from "react";
 import * as api from "../api";
 import { ranText } from "../format";
 import { claimText, exitText, hostKey, hostLabel, showOverrides, timeText } from "../hub";
-import { MAC, shortcut, ThisComputer, thisComputer } from "../system";
+import { MAC, shortcut, ThisComputer, thisComputer, WINDOWS } from "../system";
 import type { ChannelSummary, HubNote, Machine } from "../types";
 import type { HubData } from "../useHub";
 import { REACH_TEXT, lcFirst, outcomeText, skipReason } from "./ChannelParts";
@@ -13,6 +13,8 @@ import { CheckIcon, TrashIcon } from "./icons";
 import { CLAIMS_NOTE, cap, hasClaims, whoName } from "./JobDecision";
 import { awayNote, levelOf, noteTitle, type Note, type Notes } from "./Notifications";
 import { Pane } from "./TwoPane";
+
+const SHOW_FILE = MAC ? "Show in Finder" : WINDOWS ? "Show in File Explorer" : "Open folder";
 
 /** A title past this can be cut in the head's two lines, so the details repeat it. */
 const LONG_TITLE = 48;
@@ -94,7 +96,7 @@ export default function NoteDetails({ x, d, onJob, onReview, onChangeWhere, fail
   const action = found ? primary("Show job", () => onJob(m.name, job))
     : job && jobs ? pinText("This job no longer exists.")
     : approval ? (onReview ? primary("Review", onReview) : !readable ? pinText(awayNote(m)!) : jobs ? pinText("This request is no longer waiting.") : null)
-    : path ? primary(MAC ? "Show in Finder" : "Open folder", () => { setPathError(null); void api.hubOpenPath(path).catch((e) => setPathError(`Could not ${MAC ? "show in Finder" : "open the folder"}: ${e}`)); })
+    : path ? primary(SHOW_FILE, () => { setPathError(null); void api.hubOpenPath(path).catch((e) => setPathError(`Could not ${lcFirst(SHOW_FILE)}: ${e}`)); })
     : null;
   const away = awayNote(m);
   const title = noteTitle(n);

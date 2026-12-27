@@ -1,5 +1,5 @@
-//! The HTTP API (Contract, `/v1`). One router serves the unix socket and, when enabled,
-//! HTTPS. Every request needs a bearer token, the socket included. Errors carry a fixed
+//! The HTTP API (Contract, `/v1`). One router serves the local connection (a unix socket; Windows: TLS on 127.0.0.1)
+//! and, when enabled, HTTPS. Every request needs a bearer token, the socket included. Errors carry a fixed
 //! kind; nothing from a request is echoed or logged.
 use crate::auth::{self, Origin, Scope};
 use crate::channels_api;
@@ -51,7 +51,7 @@ pub(crate) fn parse<T: DeserializeOwned>(b: &Bytes) -> Result<T, ApiErr> {
     serde_json::from_slice(b).map_err(|_| bad("invalid-body"))
 }
 
-/// Set by the listener: only the local socket accepts a job token (ADR 0002).
+/// Set by the listener: only the local connection accepts a job token (ADR 0002).
 #[derive(Clone, Copy)]
 struct Local(bool);
 
@@ -73,8 +73,10 @@ pub fn router(hub: Arc<Hub>, local: bool) -> Router {
         .route("/v1/channels/{name}/test", post(channels_api::test))
         .route("/v1/sources", get(channels_api::sources))
         .route("/v1/sources/{source}/{channel}", put(channels_api::set_source))
-        .route("/v1/tokens/rotate", post(rotate))
-        .route_layer(from_fn(require_owner));
+        .route("/v1/tokens/rotate", post(rotate));
+    // Windows has no signal that asks lydrad to stop.
+    let owner = if local && cfg!(windows) { owner.route("/v1/shutdown", post(shutdown)) } else { owner };
+    let owner = owner.route_layer(from_fn(require_owner));
     Router::new()
         .route("/v1/status", get(status))
         .route("/v1/notify", post(notify))
@@ -743,8 +745,14 @@ async fn rotate(State(hub): State<Arc<Hub>>) -> Res {
     Ok(Json(json!({ "owner": r.owner, "agent": r.agent, "apps": r.apps })))
 }
 
+async fn shutdown(State(hub): State<Arc<Hub>>) -> Res {
+    hub.shutdown.notify_one();
+    Ok(Json(json!({})))
+}
+
 /// Serves the router on the unix socket (mode 600; the store folder is 700 too).
-pub async fn serve_unix(hub: Arc<Hub>, mut stop: tokio::sync::watch::Receiver<bool>) -> std::io::Result<()> {
+#[cfg(unix)]
+pub async fn serve_local(hub: Arc<Hub>, mut stop: tokio::sync::watch::Receiver<bool>) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let path = hub.store.socket();
     // We hold lydrad.lock, so a socket file left here is stale.
@@ -758,9 +766,30 @@ pub async fn serve_unix(hub: Arc<Hub>, mut stop: tokio::sync::watch::Receiver<bo
         .await
 }
 
+/// Serves the router on a free port of 127.0.0.1 and writes the port to the store.
+#[cfg(windows)]
+pub async fn serve_local(hub: Arc<Hub>, mut stop: tokio::sync::watch::Receiver<bool>) -> std::io::Result<()> {
+    let l = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
+    crate::store::write_atomic(&hub.store.port(), l.local_addr()?.port().to_string().as_bytes())?;
+    tokio::select! {
+        r = serve_tls(hub, l, true) => r,
+        _ = async {
+            let _ = stop.wait_for(|v| *v).await;
+            // The answer to `/v1/shutdown` still has to leave.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        } => Ok(()),
+    }
+}
+
+/// The HTTPS listener for other machines.
+pub async fn serve_remote(hub: Arc<Hub>, port: u16) -> std::io::Result<()> {
+    let l = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
+    serve_tls(hub, l, false).await
+}
+
 /// Serves the router over TLS with the self-signed cert in `tls/`. Clients pin its fingerprint.
-/// Runs until its task is aborted (see `daemon::remote`), which also drops every live connection.
-pub async fn serve_tls(hub: Arc<Hub>, port: u16) -> std::io::Result<()> {
+/// Runs until it is dropped (see `daemon::remote`), which also drops every live connection.
+async fn serve_tls(hub: Arc<Hub>, l: tokio::net::TcpListener, local: bool) -> std::io::Result<()> {
     use hyper_util::rt::{TokioIo, TokioTimer};
     use hyper_util::service::TowerToHyperService;
     let (cert, key) = crate::tls::load_or_create(&hub.store.tls_dir())?;
@@ -769,8 +798,7 @@ pub async fn serve_tls(hub: Arc<Hub>, port: u16) -> std::io::Result<()> {
         .with_single_cert(vec![cert], key)
         .map_err(|_| std::io::Error::other("tls config"))?;
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(cfg));
-    let l = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
-    let app = router(hub, false);
+    let app = router(hub, local);
     let slots = Arc::new(tokio::sync::Semaphore::new(256));
     // Dropped with this future: aborts the open connections.
     let mut conns = tokio::task::JoinSet::new();

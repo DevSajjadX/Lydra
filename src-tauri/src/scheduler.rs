@@ -104,6 +104,8 @@ pub fn spawn(app: AppHandle) {
                 next = Instant::now() + interval();
             }
             crate::tray::refresh(&app);
+            #[cfg(windows)]
+            crate::daemon::revive(&|m| state.log(m));
             let wait = next.saturating_duration_since(Instant::now()).min(TICK);
             let woke = wait_for_wake(&state.wake, wait);
             if woke.reschedule {

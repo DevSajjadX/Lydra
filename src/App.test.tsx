@@ -124,14 +124,6 @@ function twoFailedJobs() {
 const rowById = (id: string) => document.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
 
 describe("App", () => {
-  it("shows task warnings in the attention block where there is no Needs You", async () => {
-    mocked(api.getSettings).mockResolvedValue({ ...SETTINGS, os: "windows" });
-    mocked(api.getStatus).mockResolvedValue(payload([WORK], { taskWarnings: ["Task Daily is on in Work and Home. It runs twice."] }));
-    render(<App />);
-    const region = await screen.findByRole("region", { name: "Needs attention" });
-    expect(within(region).getByText("Task Daily is on in Work and Home. It runs twice.")).toBeInTheDocument();
-  });
-
   it("tells a sign-in card that another account runs", async () => {
     mocked(api.getStatus).mockResolvedValue(payload([{ ...WORK, running: true }, { ...HOME, resolved: false }]));
     render(<App />);
@@ -153,24 +145,19 @@ describe("App", () => {
     expect(screen.getByText("Accounts are read from /cfg/lydra/accounts.json.")).toBeInTheDocument();
   });
 
-  it("puts each account's problem on its own row, and task warnings in the attention block", async () => {
-    mocked(api.getSettings).mockResolvedValue({ ...SETTINGS, os: "windows" });
+  it("puts each account's problem on its own row", async () => {
     const nearly = { ...WORK, limits: [{ ...WORK.limits[0], pct: 90, alert: "hot" as const }], split: null };
-    mocked(api.getStatus).mockResolvedValue(
-      payload([nearly, { ...HOME, resolved: false }], { taskWarnings: ["Task A is on in Work and Home. It runs twice."] }),
-    );
+    mocked(api.getStatus).mockResolvedValue(payload([nearly, { ...HOME, resolved: false }]));
     render(<App />);
-    const block = await screen.findByRole("region", { name: "Needs attention" });
-    expect(within(block).getByText("Task A is on in Work and Home. It runs twice.")).toBeInTheDocument();
+    await account("Home");
     expect(within(rowOf("Home")).getByText("Sign in to this account in Claude")).toBeInTheDocument();
     expect(within(rowOf("Work")).getByText("5-hour at 90% · resets in 1 h 29 min")).toBeInTheDocument();
   });
 
-  it("an old reading raises no attention item, only its quiet age line", async () => {
+  it("an old reading shows its quiet age line", async () => {
     mocked(api.getStatus).mockResolvedValue(payload([{ ...HOME, state: "ok", at: NOW - 5 * 86_400_000 }]));
     render(<App />);
     expect(within(await account("Home")).getByText("Updated 5 d ago")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
   });
 
   it("Add account opens the form, adds, refreshes and closes", async () => {
@@ -241,16 +228,6 @@ describe("App", () => {
     fireEvent.click(within(home).getByRole("button", { name: "Remove account…" }));
     await pressConfirm();
     expect(await screen.findByText("A sync is running. Try again in a moment.")).toBeInTheDocument();
-  });
-
-  it("has no attention block when all is well", async () => {
-    render(<App />);
-    await account("Work");
-    // WORK has a warn row, so use a quiet account.
-    mocked(api.getStatus).mockResolvedValue(payload([HOME]));
-    fireEvent.focus(window);
-    await waitFor(() => expect(screen.queryByRole("row", { name: "WORK" })).toBeNull());
-    expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
   });
 
   it("refreshes every 30 s and when the window gets focus", async () => {
@@ -361,16 +338,10 @@ describe("App", () => {
     expect(line).toHaveTextContent("Sync failed at 12:00 · disk full");
   });
 
-  it("the gear opens Settings and Back returns", async () => {
+  it("offers Restart all on macOS only", async () => {
     mocked(api.getSettings).mockResolvedValue({ ...SETTINGS, os: "windows" });
     render(<App />);
     await account("Work");
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(await screen.findByRole("switch", { name: "Open at login" })).toBeInTheDocument();
-    expect(screen.queryByRole("row", { name: "WORK" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Back to Accounts" }));
-    expect(await account("Work")).toBeInTheDocument();
-    // Restart all exists on macOS only.
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(screen.queryByRole("menuitem", { name: /Restart all/ })).toBeNull();
   });
@@ -646,7 +617,7 @@ describe("App", () => {
     // The shared mock reads the list through a dynamic import, which two reads at once do not survive.
     const status = async (host: string | null) => online(host);
     mocked(api.hubMachineStatus).mockImplementationOnce(status).mockImplementationOnce(status);
-    const { result, unmount } = renderHook(() => useHub(true));
+    const { result, unmount } = renderHook(() => useHub());
     await waitFor(() => expect(result.current.data.jobs.nas).toHaveLength(1));
     await waitFor(() => expect(result.current.data.notes.nas).toHaveLength(1));
     act(() => result.current.tell(undefined, other("x", "nas failed", "nas")));

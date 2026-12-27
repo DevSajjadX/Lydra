@@ -14,26 +14,16 @@ pub mod setup;
 pub mod store;
 pub mod tls;
 
-// Unix sockets, process groups and signals: lydrad runs on macOS and Linux only.
-#[cfg(unix)]
 pub mod api;
-#[cfg(unix)]
 pub mod channels_api;
-#[cfg(unix)]
-pub mod core;
-#[cfg(unix)]
-pub mod daemon;
-#[cfg(unix)]
-pub mod relay;
-#[cfg(unix)]
-pub mod runner;
-#[cfg(unix)]
-pub mod scheduler;
-#[cfg(unix)]
 pub mod cli;
-#[cfg(unix)]
 pub mod client;
-#[cfg(unix)]
+pub mod core;
+pub mod daemon;
 pub mod hosts;
-#[cfg(unix)]
+#[cfg(windows)]
+mod job_windows;
 pub mod mcp;
+pub mod relay;
+pub mod runner;
+pub mod scheduler;

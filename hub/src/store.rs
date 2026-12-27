@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-/// Longest socket path we accept. macOS `sun_path` holds 104 bytes, Linux 108.
+/// Longest socket path we accept (Windows has no socket file). macOS `sun_path` holds 104 bytes, Linux 108.
 const SUN_PATH_MAX: usize = 100;
 
 /// Paths of the hub store. lydrad is its only writer.
@@ -56,7 +56,7 @@ impl Store {
         let s = Store { root };
         let sock = s.socket();
         let n = sock.as_os_str().len();
-        if n >= SUN_PATH_MAX {
+        if cfg!(unix) && n >= SUN_PATH_MAX {
             return Err(format!(
                 "socket path is {n} bytes, over the {SUN_PATH_MAX} byte limit: {}. Set LYDRA_HOME to a shorter folder",
                 sock.display()
@@ -69,6 +69,10 @@ impl Store {
     }
     pub fn socket(&self) -> PathBuf {
         self.at("lydrad.sock")
+    }
+    /// Windows: the port of the local connection, on 127.0.0.1.
+    pub fn port(&self) -> PathBuf {
+        self.at("lydrad.port")
     }
     pub fn history(&self) -> PathBuf {
         self.at("history.jsonl")
@@ -115,6 +119,12 @@ impl Store {
     pub fn job_dir(&self, name: &str) -> PathBuf {
         self.at("jobs").join(name)
     }
+}
+
+/// True while a lydrad holds the store. The check takes the lock for a moment, so a starting lydrad tries more than once.
+#[cfg(windows)]
+pub fn in_use(store: &Store) -> bool {
+    std::fs::File::open(store.lock()).is_ok_and(|f| fs2::FileExt::try_lock_shared(&f).is_err())
 }
 
 /// Creates the store folder. Used by lydrad only.

@@ -6,8 +6,7 @@ import AccountDetails, { AccountHead } from "./components/AccountDetails";
 import TwoPane, { Pane, PaneBar } from "./components/TwoPane";
 import NeedsDetails, { headOf, type DecisionKind, type Owned } from "./components/NeedsDetails";
 import AddAccount from "./components/AddAccount";
-import AttentionBlock from "./components/AttentionBlock";
-import { BackIcon, GearIcon, NeedsYouIcon, PlusIcon, SidebarIcon, UpdateIcon } from "./components/icons";
+import { BackIcon, NeedsYouIcon, PlusIcon, SidebarIcon, UpdateIcon } from "./components/icons";
 import { PlaceMenu, placeLabel, PLACES, Sidebar, useLayout, type Marks, type Place } from "./components/Frame";
 import { NeedsList, NeedsStates, pendingReads, type RowAct } from "./components/NeedsYou";
 import { Callout, Empty, Failed, Loading } from "./components/Views";
@@ -24,7 +23,7 @@ import NoteDetails, { NoteHead } from "./components/NoteDetails";
 import Sessions, { useStops } from "./components/Sessions";
 import AddChannel from "./components/AddChannel";
 import ChannelDetails from "./components/ChannelDetails";
-import { MAC, shortcut, thisComputer, WINDOWS } from "./system";
+import { MAC, shortcut, thisComputer } from "./system";
 import { ChanTop, ChannelList, Dotted, channelNotices, NO_OWNER, SourceList, channelRowId, channelRows, parseRow, sourceRowId, sourceRows, usable, type ChanTab } from "./components/Channels";
 import SourceDetails from "./components/SourceDetails";
 import { KIND_LABEL } from "./components/ChannelParts";
@@ -556,9 +555,7 @@ export default function App() {
 
   // Until the settings answer, or if they never do, the user agent says which OS this is.
   const mac = settings ? settings.os === "macos" : MAC;
-  // lydrad does not run on Windows yet, so the hub's places hide there.
-  const hubOn = settings ? settings.os !== "windows" : !WINDOWS;
-  const { data: hub, fails, tell, untell, dismiss, refresh: refreshHub, readHost, readAdopted, forget, drop } = useHub(hubOn, history.list[history.at].place === "channels");
+  const { data: hub, fails, tell, untell, dismiss, refresh: refreshHub, readHost, readAdopted, forget, drop } = useHub(history.list[history.at].place === "channels");
   const machines = hub.view?.machines ?? [];
   const multi = machines.length > 1;
   /** Every saved machine has answered once: only then is "there is none" true. */
@@ -566,7 +563,7 @@ export default function App() {
   const say = useCallback((text: string) => setMoved({ text }), [setMoved]);
   const unread = machines.flatMap((m) => unreadOf(hub, hostKey(m.name)));
   /** By type: the counts and the menu bar keep this order. */
-  const found = hubOn ? needsYou({ status: payload, view: hub.view, jobs: hub.jobs, channels: hub.channels }) : [];
+  const found = needsYou({ status: payload, view: hub.view, jobs: hub.jobs, channels: hub.channels });
   const marks: Marks = {
     needs: found.length,
     dots: new Set<Place>(found.map((i) => i.place)),
@@ -575,9 +572,9 @@ export default function App() {
   };
 
   const here = history.list[history.at];
-  const { place, page }: Nav = hubOn || here.place === "settings" ? here : { place: "accounts", page: null };
+  const { place, page }: Nav = here;
   const layout = useLayout();
-  const sidebar = hubOn && layout === "wide";
+  const sidebar = layout === "wide";
 
   const onAccounts = place === "accounts";
   const onNeeds = place === "needs" && !page;
@@ -717,7 +714,7 @@ export default function App() {
   const openJob = jobsSel.selected;
   const jobRow = allJobs.find((r) => r.id === openJob);
   const jobName = openJob ? claimText(rowName(openJob)) : "";
-  const shownJobs = hubOn ? jobRows(hub, filter) : [];
+  const shownJobs = jobRows(hub, filter);
   const jobsRead = !!hub.view && (!!hub.adopted || !!hub.adoptedError) && pendingReads(hub).length === 0;
   useLayoutEffect(() => {
     // Gone with its machine, or outside the filter.
@@ -876,9 +873,9 @@ export default function App() {
   const menu = JSON.stringify(found.map(({ id, text }) => ({ id, text })));
   const statusRead = payload !== null || error !== null;
   useEffect(() => {
-    if (!settings || !hubOn || !statusRead) return;
+    if (!settings || !statusRead) return;
     void Promise.resolve(api.setNeedsYou(JSON.parse(menu))).catch(() => {});
-  }, [menu, statusRead, !settings, hubOn]);
+  }, [menu, statusRead, !settings]);
 
   // A run started here: its machine is read every 3 s while the window shows, until the run ends.
   const rerunning = [...new Set(Object.values(decs).filter((d) => {
@@ -1079,8 +1076,7 @@ export default function App() {
   const previous = history.list[history.at - 1];
   const backTo: Nav | null = page
     ? previous && (previous.place !== place || previous.page === null) ? previous : { place, page: null }
-    : here.link && previous ? previous
-    : !hubOn && place === "settings" ? { place: "accounts", page: null } : null;
+    : here.link && previous ? previous : null;
   const back = () => {
     if (!backTo) return;
     if (backTo === previous) return step(-1);
@@ -1560,7 +1556,7 @@ export default function App() {
     if (command && !e.altKey && !e.shiftKey) {
       // An open dialog, popover or menu owns the keyboard, wherever the focus is.
       if (document.querySelector("dialog, [role=dialog], [role=menu]")) return;
-      const n = hubOn ? PLACES[Number(e.key) - 1] : undefined;
+      const n = PLACES[Number(e.key) - 1];
       // The Accounts shortcuts, never while a field has the focus.
       const typing = !!document.activeElement?.closest("input, textarea, select");
       const k = onAccounts && !typing ? e.key.toLowerCase() : "";
@@ -1756,8 +1752,6 @@ export default function App() {
       {/* A later failed read goes to the sync line, where it moves no row. */}
       {!payload && error && <Failed retry={() => void refresh()}>{error}</Failed>}
       {(!fileError || adding) && payload?.error && <p className="error" role="alert">{payload.error}</p>}
-      {/* Without the hub there is no Needs You: warnings stay above the list. */}
-      {!hubOn && payload && <AttentionBlock warnings={payload.taskWarnings} />}
     </>
   );
   // What stands with its own thing on screen is not said twice.
@@ -2155,7 +2149,7 @@ export default function App() {
                   syncActive={payload?.syncActive ?? false}
                   onChange={onSettings}
                   onAccounts={() => go({ place: "accounts", page: null, link: true })}
-                  onAgents={hubOn ? () => goPage("settings", "cli") : undefined}
+                  onAgents={() => goPage("settings", "cli")}
                   tell={tell}
                   untell={untell}
                   updater={{ phase: updatePhase, version: updateVersion, progress: updateProgress, restarting, check: runUpdateCheck, installNow: restartNow, failed: failedOf("update") }}
@@ -2204,13 +2198,13 @@ export default function App() {
               <span className="ellipsis">{backName}</span>
             </button>
           )}
-          {detailsOpen || (page && layout === "narrow") ? null : !backTo && hubOn && !sidebar ? (
+          {detailsOpen || (page && layout === "narrow") ? null : !backTo && !sidebar ? (
             <h1 tabIndex={-1}><PlaceMenu key={place} place={place} marks={marks} onPlace={goPlace} restart={restart} restarting={restarting} /></h1>
           ) : (
             <h1 className="ellipsis" tabIndex={-1} title={titleOf({ place, page })}>{titleOf({ place, page })}</h1>
           )}
           <span className="sp-grow" />
-          {hubOn && !sidebar && place !== "needs" && (
+          {!sidebar && place !== "needs" && (
             // The label stays when the words give way to the icon.
             <button type="button" className="btn needs-btn" aria-label={marks.needs > 0 ? `Needs You, ${badgeText(marks.needs)}` : "Needs You"} onClick={() => goPlace("needs")}>
               <NeedsYouIcon />
@@ -2218,7 +2212,6 @@ export default function App() {
               {marks.needs > 0 && <><span className="sr-only">, </span><span className="count">{badgeText(marks.needs)}</span></>}
             </button>
           )}
-          {!hubOn && restartButton("btn")}
           {onAccounts && !fileError && !detailsOpen && (
             <button type="button" className="icon-btn" aria-label="Add account" title={`Add account (${mac ? "⌘N" : "Ctrl+N"})`} disabled={!payload} onClick={startAdd}>
               <PlusIcon />
@@ -2238,11 +2231,6 @@ export default function App() {
           )}
           {chanPanes && !detailsOpen && machines.length > 1 && <JobsTools machines={machines} host={filter} onHost={setChanHost} />}
           {onAccounts && !detailsOpen && <AccountsMenu onRefresh={refreshAll} onRestartAll={mac ? onAskRestart : undefined} restarting={restartingAll} />}
-          {!hubOn && onAccounts && !detailsOpen && (
-            <button type="button" className="icon-btn" aria-label="Settings" title="Settings" onClick={() => goPlace("settings")}>
-              <GearIcon />
-            </button>
-          )}
         </PaneBar>
         <div className={`content${panes ? " flush" : ""}`} id="panel" key={shownAt}>
           {panes ? (
