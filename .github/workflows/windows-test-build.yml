@@ -1,10 +1,10 @@
 name: Windows test build
 
-# A build a Windows tester can download from the run page. It is not bundled, so it needs no signing key.
+# A build a Windows tester can download from the run page. It has no updater files, so it needs no signing key.
 # A push trigger, not only a Run button: GitHub shows that button once this file is on the default branch.
 on:
   push:
-    branches: [windows-open]
+    branches: [hub-windows]
   workflow_dispatch:
 
 permissions:
@@ -30,10 +30,86 @@ jobs:
           workspaces: ". -> target"
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm tauri build --no-bundle
+      - shell: bash
+        run: pnpm tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      # Temporary: remove after it passed once (plan 2026-12-27, C8).
+      - name: Try the hub
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $store = "$HOME\.lydra\hub"; $app = "$env:LOCALAPPDATA\Lydra"
+          $setup = (Get-ChildItem target\release\bundle\nsis\*-setup.exe).FullName
+          $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          function Check($what, $ok) { if (-not $ok) { throw "FAILED: $what" }; "ok: $what" }
+          function Until($what, $secs, $test) { $t = Get-Date; while (-not (& $test)) { if (((Get-Date) - $t).TotalSeconds -gt $secs) { throw "FAILED: $what" }; Start-Sleep -Milliseconds 500 }; "ok: $what in $([int]((Get-Date) - $t).TotalSeconds) s" }
+          function Hub { Get-Process lydrad -ErrorAction SilentlyContinue }
+          function Pings { @(Get-Process PING -ErrorAction SilentlyContinue).Count }
+          function Api($method, $path, $body) {
+            $h = @{ Authorization = "Bearer $((Get-Content "$store\owner.token" -Raw).Trim())" }
+            $url = "https://127.0.0.1:$((Get-Content "$store\lydrad.port" -Raw).Trim())$path"
+            Invoke-RestMethod -SkipCertificateCheck -Method $method -Headers $h -ContentType application/json -Body $body $url
+          }
+
+          Start-Process $setup /S -Wait
+          Check 'installed' (Test-Path "$app\lydrad.exe")
+          Start-Process "$app\lydra.exe"
+          Until 'the app starts the hub' 30 { (Hub) -and (Test-Path "$store\lydrad.port") }
+          Check 'startup entry' ((Get-ItemPropertyValue $run 'Lydra background hub') -eq "`"$app\lydrad.exe`"")
+          $cli = "$app\lydra-cli.exe"
+          & $cli status
+          Check 'the command reaches the hub' ($LASTEXITCODE -eq 0)
+          $note = & $cli notify --source ci.test 'Hello' 'From CI' | Out-String; $note
+          Check 'a banner is shown' ($LASTEXITCODE -eq 0 -and ($note | ConvertFrom-Json).delivered.desktop -eq 'ok')
+          'token' | & $cli host add ci https://127.0.0.1:1 --fingerprint ('a' * 64)
+          Check 'a machine is saved' ((& $cli host list | Out-String) -match '127.0.0.1:1')
+
+          Set-Content C:\tree.cmd "@start /b ping -n 120 127.0.0.1 >nul`r`n@ping -n 120 127.0.0.1 >nul"
+          & $cli job add --name tree --every 1h -- C:\Windows\System32\cmd.exe /c C:\tree.cmd
+          $jobs = Api GET /v1/jobs; if ($jobs.jobs) { $jobs = $jobs.jobs }
+          $null = Api POST /v1/jobs/tree/approve (@{ specHash = @($jobs)[0].specHash } | ConvertTo-Json)
+          & $cli job run tree; Until 'the job and its helper run' 10 { (Pings) -eq 2 }
+          & $cli job stop tree; Until 'Stop ends both' 10 { (Pings) -eq 0 }
+
+          & $cli job run tree; Until 'the job runs again' 10 { (Pings) -eq 2 }
+          Hub | Stop-Process -Force
+          Until 'a crash ends the jobs' 10 { (Pings) -eq 0 }
+          Until 'the app starts a crashed hub' 60 { Hub }
+
+          $old = (Hub).Id
+          Until 'the hub answers' 20 { & $cli status *> $null; $LASTEXITCODE -eq 0 }
+          & $cli job run tree; Until 'the job runs before the update' 10 { (Pings) -eq 2 }
+          Start-Process $setup '/S /UPDATE' -Wait
+          Check 'an update stops the old hub' (-not (Get-Process -Id $old -ErrorAction SilentlyContinue))
+          Check 'an update ends its jobs' ((Pings) -eq 0)
+          Check 'the job is marked as interrupted' ((Get-Content "$store\jobs\tree\state.json" -Raw | ConvertFrom-Json).lastExit -eq 'interrupted')
+          Check 'an update keeps the startup entry' ((Get-Item $run).GetValue('Lydra background hub'))
+
+          if (-not (Get-Process lydra -ErrorAction SilentlyContinue)) { Start-Process "$app\lydra.exe" }
+          Until 'the hub runs again' 60 { Hub }
+          Add-Type -Name Nt -Namespace W -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);'
+          Check 'the hub hangs' ([W.Nt]::NtSuspendProcess((Hub).Handle) -eq 0)
+          Start-Process "$app\uninstall.exe" '/S _?=$app'.Replace('$app', $app) -Wait
+          Check 'uninstall ends a hub that hangs' (-not (Hub))
+          Check 'uninstall removes the program' (-not (Test-Path "$app\lydrad.exe"))
+          Check 'uninstall removes the startup entry' (-not (Get-Item $run).GetValue('Lydra background hub'))
+          Check 'uninstall keeps the jobs' (Test-Path "$store\jobs\tree\job.json")
+
+          # An upgrade by hand: the user had turned the hub off and installed the command.
+          $approved = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
+          $null = New-Item $approved -Force
+          Set-ItemProperty $approved 'Lydra background hub' ([byte[]](3,0,0,0,0,0,0,0,0,0,0,0)) -Type Binary
+          [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ";$HOME\.lydra\bin", 'User')
+          Start-Process $setup /S -Wait
+          Start-Process "$app\lydra.exe"
+          Until 'the command comes back' 30 { Test-Path "$HOME\.lydra\bin\lydra.exe" }
+          Start-Sleep 40
+          Check 'a hub that the user turned off stays off' (-not (Hub))
 
       - uses: actions/upload-artifact@v7
         with:
           name: lydra-windows-test
-          path: target/release/*.exe
+          path: target/release/bundle/nsis/*.exe
           if-no-files-found: error
