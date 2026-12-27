@@ -28,6 +28,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
+          cache-on-failure: true
 
       - run: pnpm install --frozen-lockfile
       - shell: bash
@@ -38,13 +39,21 @@ jobs:
         shell: pwsh
         timeout-minutes: 10
         run: |
-          $ErrorActionPreference = 'Stop'
+          $ErrorActionPreference = 'Continue'
           $PSNativeCommandUseErrorActionPreference = $false
           $store = "$HOME\.lydra\hub"; $app = "$env:LOCALAPPDATA\Lydra"
           $setup = (Get-ChildItem target\release\bundle\nsis\*-setup.exe).FullName
           $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
-          function Check($what, $ok) { if (-not $ok) { throw "FAILED: $what" }; "ok: $what" }
-          function Until($what, $secs, $test) { $t = Get-Date; while (-not (& $test)) { if (((Get-Date) - $t).TotalSeconds -gt $secs) { throw "FAILED: $what" }; Start-Sleep -Milliseconds 500 }; "ok: $what in $([int]((Get-Date) - $t).TotalSeconds) s" }
+          $script:bad = @()
+          function Fail($what) {
+            "FAILED: $what"; $script:bad += $what
+            Get-Process lydra, lydrad, PING, msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id, Name, StartTime, Path | Out-String -Width 200
+            Get-ChildItem $store, "$env:APPDATA\io.github.esi-abolfazl.lydra", "$env:LOCALAPPDATA\io.github.esi-abolfazl.lydra" -Recurse -Include *.log, *.err, lydrad.port -ErrorAction SilentlyContinue |
+              ForEach-Object { "--- $($_.FullName)"; Get-Content $_ -Tail 25 -ErrorAction SilentlyContinue }
+            Get-Content C:\app.err -ErrorAction SilentlyContinue
+          }
+          function Check($what, $ok) { if ($ok) { "ok: $what" } else { Fail $what } }
+          function Until($what, $secs, $test) { $t = Get-Date; while (-not (& $test)) { if (((Get-Date) - $t).TotalSeconds -gt $secs) { Fail $what; return }; Start-Sleep -Milliseconds 500 }; "ok: $what in $([int]((Get-Date) - $t).TotalSeconds) s" }
           function Hub { Get-Process lydrad -ErrorAction SilentlyContinue }
           function Pings { @(Get-Process PING -ErrorAction SilentlyContinue).Count }
           function Api($method, $path, $body) {
@@ -55,8 +64,13 @@ jobs:
 
           Start-Process $setup /S -Wait
           Check 'installed' (Test-Path "$app\lydrad.exe")
-          Start-Process "$app\lydra.exe"
+          Start-Process "$app\lydra.exe" -RedirectStandardError C:\app.err
           Until 'the app starts the hub' 30 { (Hub) -and (Test-Path "$store\lydrad.port") }
+          if (-not (Hub)) {
+            Start-Process "$app\lydrad.exe" -RedirectStandardError C:\hub.err; Start-Sleep 5
+            Check 'the hub starts on its own' (Hub); Get-Content C:\hub.err
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 1, 2 } -MaxEvents 5 -ErrorAction SilentlyContinue | Format-List TimeCreated, Message
+          }
           Check 'startup entry' ((Get-ItemPropertyValue $run 'Lydra background hub') -eq "`"$app\lydrad.exe`"")
           $cli = "$app\lydra-cli.exe"
           & $cli status
@@ -107,6 +121,7 @@ jobs:
           Until 'the command comes back' 30 { Test-Path "$HOME\.lydra\bin\lydra.exe" }
           Start-Sleep 40
           Check 'a hub that the user turned off stays off' (-not (Hub))
+          if ($script:bad) { throw "$($script:bad.Count) failed: $($script:bad -join '; ')" }
 
       - uses: actions/upload-artifact@v7
         with:
