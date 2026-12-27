@@ -192,14 +192,14 @@ impl Job {
             return Err("name: use a-z, 0-9 and -, at most 40 characters".into());
         }
         match self.cmd.first() {
-            Some(p) if p.starts_with('/') && self.cmd.iter().all(|a| !a.contains('\0')) => {}
+            Some(p) if Path::new(p).is_absolute() && self.cmd.iter().all(|a| !a.contains('\0')) => {}
             _ => return Err("cmd: the program must be an absolute path".into()),
         }
         if self.timeout_secs == 0 {
             return Err("timeoutSecs: at least 1".into());
         }
         if let Some(c) = &self.cwd {
-            if !c.starts_with('/') {
+            if !Path::new(c).is_absolute() {
                 return Err("cwd: must be an absolute path".into());
             }
             // Persian folder names need the zero-width non-joiner, emoji the joiner. The window shows both as text.
@@ -286,7 +286,7 @@ impl RunState {
     }
 }
 
-/// Protected folders under `home` (ADR 0002). Lydra never reads them; this only warns.
+/// Folders under `home` that macOS protects (ADR 0002). Lydra never reads them; this only warns.
 const PROTECTED: [&str; 7] = [
     "Desktop",
     "Documents",
@@ -298,12 +298,12 @@ const PROTECTED: [&str; 7] = [
 ];
 
 /// True when `p` lies in a protected folder under `home`. The window uses it before reading
-/// an adopted job's log, so Lydra itself never triggers a folder prompt.
+/// an adopted job's log, so Lydra itself never triggers a folder prompt. False off macOS, which has no such prompt.
 pub fn is_protected(p: &Path, home: &Path) -> bool {
     // APFS ignores case, so compare lowercased.
     let low = |p: &Path| std::path::PathBuf::from(p.to_string_lossy().to_lowercase());
     let p = low(p);
-    PROTECTED.iter().any(|d| p.starts_with(low(&home.join(d))))
+    cfg!(target_os = "macos") && PROTECTED.iter().any(|d| p.starts_with(low(&home.join(d))))
 }
 
 /// A warning when cmd, args or cwd point into a protected folder.

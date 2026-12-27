@@ -9,18 +9,30 @@ pub struct Store {
     pub root: PathBuf,
 }
 
-/// Store root: `LYDRA_HOME`, else the macOS app folder, else `/data` (Docker, Linux).
+const APP: &str = "io.github.esi-abolfazl.lydra";
+
+/// The user's home folder.
+pub fn home(os: &str, get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, String> {
+    let key = if os == "windows" { "USERPROFILE" } else { "HOME" };
+    get(key).filter(|v| !v.is_empty()).map(PathBuf::from).ok_or_else(|| format!("{key} is not set"))
+}
+
+/// Store root: `LYDRA_HOME` (Docker sets it to `/data`), else a folder per OS.
+/// Linux ignores `XDG_DATA_HOME`: the service and the app can see different values, and they must agree.
+/// Windows: never under `AppData`, where Windows can send the files of a packaged Claude's programs to a private copy.
 /// `os` is `std::env::consts::OS`; `get` reads an environment variable.
 pub fn root(os: &str, get: &dyn Fn(&str) -> Option<String>) -> Result<PathBuf, String> {
     let var = |k: &str| get(k).filter(|v| !v.is_empty()).map(PathBuf::from);
     if let Some(h) = var("LYDRA_HOME") {
         return Ok(h);
     }
-    if os == "macos" {
-        let home = var("HOME").ok_or("HOME is not set; set LYDRA_HOME")?;
-        return Ok(home.join("Library/Application Support/io.github.esi-abolfazl.lydra/hub"));
+    let home = home(os, get).map_err(|e| format!("{e}; set LYDRA_HOME"))?;
+    Ok(match os {
+        "macos" => home.join("Library/Application Support").join(APP),
+        "windows" => home.join(".lydra"),
+        _ => home.join(".local/share").join(APP),
     }
-    Ok(PathBuf::from("/data"))
+    .join("hub"))
 }
 
 /// Folder of `hosts.json` (client side secrets). `LYDRA_CLIENTS`, else a per-OS config folder.
@@ -30,11 +42,12 @@ pub fn clients_dir(os: &str, get: &dyn Fn(&str) -> Option<String>) -> Result<Pat
     if let Some(c) = var("LYDRA_CLIENTS") {
         return Ok(c);
     }
-    let home = var("HOME").ok_or("HOME is not set; set LYDRA_CLIENTS")?;
-    if os == "macos" {
-        return Ok(home.join("Library/Application Support/io.github.esi-abolfazl.lydra/clients"));
-    }
-    Ok(var("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")).join("lydra/clients"))
+    let home = home(os, get).map_err(|e| format!("{e}; set LYDRA_CLIENTS"))?;
+    Ok(match os {
+        "macos" => home.join("Library/Application Support").join(APP).join("clients"),
+        "windows" => home.join(".lydra").join("clients"),
+        _ => var("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")).join("lydra/clients"),
+    })
 }
 
 impl Store {

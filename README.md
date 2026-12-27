@@ -13,7 +13,7 @@ Lydra keeps all your Claude desktop accounts open side by side, each in its own 
 
 The accounts in this picture are made up. The reset times and the Opus numbers come from an [optional extra](#nice-extras).
 
-Lydra is free and open source. It works best on macOS. Windows and Linux get the accounts and their limits, but no syncing between accounts and no background jobs yet.
+Lydra is free and open source. It works best on macOS. Linux has everything except syncing between accounts and the list of live sessions. Windows gets the accounts and their limits, but no background jobs yet.
 
 ## Install
 
@@ -55,7 +55,7 @@ A few things to know:
 
 ## Let your scripts and agents reach you
 
-On a Mac, Lydra is also the place where your scripts and coding agents report to you. They can send you a notification or ask to run something on a schedule. An agent's job never runs until you've seen the exact command and approved it. If the agent changes the job later, you approve that too.
+On a Mac or on Linux, Lydra is also the place where your scripts and coding agents report to you. They can send you a notification or ask to run something on a schedule. An agent's job never runs until you've seen the exact command and approved it. If the agent changes the job later, you approve that too.
 
 Whatever is waiting for you shows up under **Needs You**. Notifications can also go to Telegram or a webhook, and all of this keeps running when the window is closed.
 
@@ -73,9 +73,11 @@ lydra job add --name backup --at 02:00 --weekdays 1,2,3,4,5 -- /path/to/backup.s
 
 `lydra --help` has the rest.
 
+On Linux, this part runs as a systemd service for your user, so it needs a system with systemd. It stops when you log out and starts again when you log in. To turn it off, run `systemctl --user disable --now lydrad`. Lydra leaves it off until you turn it on again in the window. Removing the package stops it too.
+
 ## Add a home server
 
-The background part of Lydra also runs in Docker, so a NAS or a server can run jobs and report to your Mac. In a clone of this repo, on the server:
+The background part of Lydra also runs in Docker, so a NAS or a server can run jobs and report to your own computer. In a clone of this repo, on the server:
 
 ```bash
 docker compose -f docker/compose.yml up -d
@@ -83,11 +85,11 @@ docker exec lydrad cat /data/owner.token
 docker exec lydrad lydra token show --fingerprint
 ```
 
-The last two commands print a token and a fingerprint. In Lydra on your Mac, open **Machines**, click **+** and paste them in. Treat that token like a password: whoever has it can approve jobs on the server. If you only want the notifications, use the token from `docker exec lydrad lydra token show` instead.
+The last two commands print a token and a fingerprint. In Lydra on your computer, open **Machines**, click **+** and paste them in. Treat that token like a password: whoever has it can approve jobs on the server. If you only want the notifications, use the token from `docker exec lydrad lydra token show` instead.
 
 Set your time zone with `TZ`, and the user that owns the files with `PUID` and `PGID`. Everything is stored in `./data`, so back that folder up. Scripts have to be mounted into the container before a job can run them; the [compose file](docker/compose.yml) has an example.
 
-When you update Lydra on your Mac, update the server as well. And please don't open port 7878 to the internet. Use your home network or a VPN.
+When you update Lydra on your computer, update the server as well. And please don't open port 7878 to the internet. Use your home network or a VPN.
 
 ## Your Claude login stays yours
 

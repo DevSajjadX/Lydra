@@ -146,7 +146,7 @@ fn origin(h: &HeaderMap, scope: &Scope, sec: &crate::secrets::Secrets) -> Origin
         app_name,
         session: get("lydra-session", 36, &is_uuid),
         entrypoint: get("lydra-entrypoint", 32, &|_| true),
-        cwd: get("lydra-cwd", 512, &|v| v.starts_with('/')),
+        cwd: get("lydra-cwd", 512, &|v| std::path::Path::new(v).is_absolute()),
         model: get("lydra-model", 40, &|_| true),
         client: get("lydra-client", 64, &|_| true),
     }
@@ -331,7 +331,7 @@ async fn add_job(
             let _ = h.notify("lydrad", "New job waiting for approval", &msg, None, None, None, None, None).await;
         });
     }
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    let home = crate::store::home(std::env::consts::OS, &|k| std::env::var(k).ok()).unwrap_or_default();
     let warning = jobs::protected_warning(&job, &home);
     let mut out = json!({ "job": job_json(&job, &scope) });
     if let Some(w) = warning {

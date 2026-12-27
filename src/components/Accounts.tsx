@@ -2,6 +2,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { attentionFor } from "../attention";
 import { firstGrapheme, fmtSpan, groupKey, OLD_READING_MS, shownName, textOn, updatedText } from "../format";
+import { LINUX } from "../system";
 import type { AccountStatus, StatusPayload } from "../types";
 import GroupHeader from "./GroupHeader";
 import { Meter, pctClass } from "./LimitRow";
@@ -42,7 +43,6 @@ export function problemOf(a: AccountStatus): { cls: string; text: string } | nul
   return null;
 }
 
-const LINUX = /Linux/.test(navigator.userAgent);
 export const SIGN_IN_NOTE = LINUX
   ? "Click Open here, then sign in within 10 minutes. After that, the browser opens your default account."
   : "Quit your other Claude windows before you sign in. The sign-in can open in another account.";

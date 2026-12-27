@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import * as api from "../api";
 import { claimText } from "../hub";
 import type { HubJob, JobSpec, Machine } from "../types";
+import { MAC } from "../system";
 import { useDirty } from "./Discard";
 import { XIcon } from "./icons";
 import { Pane } from "./TwoPane";
@@ -153,7 +154,7 @@ export function EditForm({ m, j, gone, onDone, onCancel }: { m: Machine; j: HubJ
             </label>
             <label className="field">
               <span>Working folder</span>
-              <input type="text" className="mono" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="/Users/you/project" />
+              <input type="text" className="mono" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder={MAC ? "/Users/you/project" : "/home/you/project"} />
               <span className="dim">Leave empty to use the job's own folder.</span>
             </label>
             <div className="field">

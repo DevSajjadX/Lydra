@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, t
 import * as api from "../api";
 import { isHidden, isolate, ranText } from "../format";
 import { badgeText, dayText, exitText, failedChannels, hostKey, hostLabel, showOverrides, timeText } from "../hub";
+import { withCommand } from "../system";
 import type { HubNote, Machine } from "../types";
 import { about, other, unreadOf, type Failure, type HubData } from "../useHub";
 import { FilterChip, HostProblems, OfflineLines, hostsOf, type HostFilter } from "./HubViews";
@@ -403,7 +404,7 @@ interface ListProps {
   selected: string | null;
   onSelect: (key: string) => void;
   onShow: (key: string, focus: boolean) => void;
-  /** ⌘⌫ on a row. */
+  /** Command (Ctrl) Backspace on a row. */
   onDelete: (x: Note, repeat: boolean) => void;
   onHost: (h: HostFilter) => void;
   onRetry: () => void;
@@ -489,7 +490,7 @@ export function NotesList({ box, d, host, selected, onSelect, onShow, onDelete, 
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const row = e.target as HTMLElement;
-    if (e.key === "Backspace" && e.metaKey) {
+    if (e.key === "Backspace" && withCommand(e)) {
       const x = byKey(keyOf(row) ?? "");
       if (!x) return;
       e.preventDefault();

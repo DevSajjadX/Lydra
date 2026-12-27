@@ -3,6 +3,7 @@ import { useState } from "react";
 import * as api from "../api";
 import { ranText } from "../format";
 import { claimText, exitText, hostKey, hostLabel, showOverrides, timeText } from "../hub";
+import { MAC, shortcut, ThisComputer, thisComputer } from "../system";
 import type { ChannelSummary, HubNote, Machine } from "../types";
 import type { HubData } from "../useHub";
 import { REACH_TEXT, lcFirst, outcomeText, skipReason } from "./ChannelParts";
@@ -27,15 +28,15 @@ export function NoteHead({ x, box, onDelete, as: Title = "h2" }: { x: Note; box:
       <span className="sp-grow" />
       <button type="button" className="icon-btn" aria-label="Mark as read" title={x.unread ? "Mark as read" : "Read"} aria-disabled={!x.unread || undefined}
         onClick={() => void box.markRead(x)}><CheckIcon /></button>
-      <button type="button" className="icon-btn delete-btn" aria-label={busy ? "Deleting…" : "Delete"} title={away ?? "Delete (⌘⌫)"} aria-disabled={busy || !!away || undefined}
+      <button type="button" className="icon-btn delete-btn" aria-label={busy ? "Deleting…" : "Delete"} title={away ?? `Delete (${shortcut("Backspace")})`} aria-disabled={busy || !!away || undefined}
         onClick={() => { if (!busy && !away) onDelete(x); }}><TrashIcon /></button>
     </>
   );
 }
 
 /** Where it went, one row per channel: the outcome and why the channel was picked or skipped. */
-function DeliveredTo({ n, m, chans, mine, onChangeWhere }: { n: HubNote; m: Machine; chans: ChannelSummary[] | null; /** This Mac's, for the kinds of what it relayed. */ mine?: ChannelSummary[]; onChangeWhere: (rule: string, host: string | null) => void }) {
-  // A notification from another machine: what this Mac's channels did, then that machine's own channels.
+function DeliveredTo({ n, m, chans, mine, onChangeWhere }: { n: HubNote; m: Machine; chans: ChannelSummary[] | null; /** This computer's, for the kinds of what it relayed. */ mine?: ChannelSummary[]; onChangeWhere: (rule: string, host: string | null) => void }) {
+  // A notification from another machine: what this computer's channels did, then that machine's own channels.
   const sets = [...(n.relayed ? [{ by: n.relayed, chans: null, where: hostLabel(null) }] : []), { by: n, chans, where: n.relayed ? hostLabel(m.name) : null }];
   const rows = sets.flatMap(({ by, chans, where }) =>
     Object.entries(by.delivered).filter(([k]) => k !== "fallback").map(([k, v]) => {
@@ -54,7 +55,7 @@ function DeliveredTo({ n, m, chans, mine, onChangeWhere }: { n: HubNote; m: Mach
             <Fact key={r.id} name={r.name}>
               <span className={r.v.startsWith("error:") ? "hot-text" : ""}>{outcomeText(r.v, r.kind)}</span>
               {r.why && ` · ${r.why}`}
-              {r.where && ` · from ${r.where === "This Mac" ? "this Mac" : r.where}`}
+              {r.where && ` · from ${r.where === ThisComputer ? thisComputer : r.where}`}
             </Fact>
           ))}
         </div>
@@ -79,7 +80,7 @@ interface Props {
 
 export default function NoteDetails({ x, d, onJob, onReview, onChangeWhere, fails }: Props) {
   const { n, m, key } = x;
-  const [finderError, setFinderError] = useState<string | null>(null);
+  const [pathError, setPathError] = useState<string | null>(null);
   const k = hostKey(m.name);
   const job = n.run ? n.run.job || (n.source.startsWith("job.") ? n.source.slice(4) : "") : "";
   const jobs = d.jobs[k];
@@ -93,15 +94,15 @@ export default function NoteDetails({ x, d, onJob, onReview, onChangeWhere, fail
   const action = found ? primary("Show job", () => onJob(m.name, job))
     : job && jobs ? pinText("This job no longer exists.")
     : approval ? (onReview ? primary("Review", onReview) : !readable ? pinText(awayNote(m)!) : jobs ? pinText("This request is no longer waiting.") : null)
-    : path ? primary("Show in Finder", () => { setFinderError(null); void api.hubOpenPath(path).catch((e) => setFinderError(`Could not show in Finder: ${e}`)); })
+    : path ? primary(MAC ? "Show in Finder" : "Open folder", () => { setPathError(null); void api.hubOpenPath(path).catch((e) => setPathError(`Could not ${MAC ? "show in Finder" : "open the folder"}: ${e}`)); })
     : null;
   const away = awayNote(m);
   const title = noteTitle(n);
   return (
-    <Pane arm={key} action={action} note={(fails.length > 0 || finderError) && (
+    <Pane arm={key} action={action} note={(fails.length > 0 || pathError) && (
       <>
         {fails.map((f) => <p key={f.text} className="hot-text" role={f.quiet ? undefined : "alert"}>{f.text}</p>)}
-        {finderError && <p className="hot-text" role="alert">{finderError}</p>}
+        {pathError && <p className="hot-text" role="alert">{pathError}</p>}
       </>
     )}>
       <div className="details">

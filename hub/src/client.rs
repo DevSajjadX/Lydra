@@ -32,7 +32,7 @@ pub enum ClientErr {
 impl fmt::Display for ClientErr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ClientErr::Down => write!(f, "lydrad is not running (start the Lydra app, or check the Docker container)"),
+            ClientErr::Down => write!(f, "lydrad is not running (open Machines in the Lydra app, or check the Docker container)"),
             ClientErr::Pin => write!(f, "the host's certificate fingerprint changed. If you replaced the host or its cert, run `lydra host remove NAME` and add it again; otherwise do not trust it"),
             ClientErr::Status(401, _) => write!(f, "the token was refused"),
             ClientErr::Status(403, _) => write!(f, "owner only: do this in the Lydra window"),

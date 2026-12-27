@@ -3,32 +3,33 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { isHidden } from "../format";
 import { hostKey, hostLabel, isStderrLine, logLineText, namedLine, timeText, versionText } from "../hub";
+import { MAC, thisComputer, ThisComputer } from "../system";
 import { PlaceLink } from "./Facts";
 import { type HubData } from "../useHub";
 import { Callout } from "./Views";
 import type { LogTimeFormat, Machine } from "../types";
 import { XIcon } from "./icons";
 
-/** `undefined` is every machine; `null` is this Mac. */
+/** `undefined` is every machine; `null` is this computer. */
 export type HostFilter = string | null | undefined;
 
-/** Registers this Mac's lydrad. Resolves to why it did not start, or null. */
+/** Starts this computer's lydrad. Resolves to why it did not start, or null. */
 export async function startHub(): Promise<string | null> {
   try {
     const st = await api.hubInstallDaemon();
-    const why: Partial<Record<typeof st, string>> = {
+    const why: Partial<Record<typeof st, string>> = !MAC ? { noSystemd: "this system doesn't run systemd", unsupported: "this build doesn't have it" } : {
       turnedOff: "it is turned off in Login Items",
       translocated: "move Lydra to Applications first",
       notFound: "macOS did not find it in the app. Try again, or reinstall Lydra if it fails again",
       notRegistered: "macOS did not register it",
     };
-    return st === "enabled" || st === "starting" ? null : why[st] ?? "macOS did not start it";
+    return st === "enabled" || st === "starting" ? null : why[st] ?? `${MAC ? "macOS" : "systemd"} did not start it`;
   } catch (e) {
     return String(e);
   }
 }
 
-/** Why this Mac's lydrad cannot be reached and the one fix that applies, or null while it answers. */
+/** Why this computer's lydrad cannot be reached and the one fix that applies, or null while it answers. */
 export function useHubFix(d: HubData, onChanged: () => void) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -53,17 +54,20 @@ export function useHubFix(d: HubData, onChanged: () => void) {
     case "notFound":
       return fix("The background hub isn't running. Scripts and agents send notifications and jobs through it.", busy ? "Starting…" : "Start background hub", () => void install(), { primary: true });
     case "turnedOff":
+      if (!MAC) return fix("The background hub is turned off. Turn it on to get notifications and run jobs.", busy ? "Starting…" : "Turn on background hub", () => void install(), { primary: true });
       return fix("The background hub is turned off in Login Items. Turn on lydrad there to get notifications and run jobs.", "Open Login Items", () => void api.openLoginItems());
     case "translocated":
       return fix("Move Lydra to Applications and open it again. The background hub can't start from a download folder.");
+    case "noSystemd":
+      return fix("The background hub can't run here. It needs systemd, and this system doesn't use it.");
     case "unsupported":
       return fix("The background hub isn't running. Development builds don't install it.");
     default:
-      return fix("The background hub isn't running. macOS restarts it within a minute.");
+      return fix(`The background hub isn't running. ${MAC ? "macOS restarts it within a minute" : "systemd restarts it in a few seconds"}.`);
   }
 }
 
-/** The fix on a view of another place, with the way to This Mac. */
+/** The fix on a view of another place, with the way to this computer. */
 export function HubCallout({ d, onChanged, onOpen }: { d: HubData; onChanged: () => void; onOpen: () => void }) {
   const fix = useHubFix(d, onChanged);
   if (!fix) return null;
@@ -72,7 +76,7 @@ export function HubCallout({ d, onChanged, onOpen }: { d: HubData; onChanged: ()
     <Callout hot={fix.hot} acts={(
       <>
         {fix.run && <button type="button" className={`btn${fix.primary ? " primary" : ""}`} aria-disabled={fix.busy || undefined} data-busy={fix.busy || undefined} onClick={fix.run}>{fix.label}</button>}
-        <button type="button" className="btn" onClick={onOpen}>Open This Mac</button>
+        <button type="button" className="btn" onClick={onOpen}>Open {MAC ? ThisComputer : thisComputer}</button>
       </>
     )}>{fix.text}</Callout>
   );

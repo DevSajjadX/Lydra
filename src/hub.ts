@@ -1,9 +1,10 @@
 // Pure helpers for the hub views: names, times and the one-line job summary. No calls here.
+import { ThisComputer } from "./system";
 import type { HubJob, HubNote, LogTimeFormat, Machine } from "./types";
 
 /** The settings key of a host, as hub_view.rs stores `lastRead`. */
 export const hostKey = (host: string | null) => host ?? ".";
-export const hostLabel = (host: string | null) => host ?? "This Mac";
+export const hostLabel = (host: string | null) => host ?? ThisComputer;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

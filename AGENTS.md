@@ -6,7 +6,7 @@ Tray app that runs several Claude desktop accounts side by side, syncs their ses
 
 - **Tauri 2** (Rust backend) and **React + Vite + TypeScript** frontend, the same as Qanary.
 - Claude code lives in one module (`claude/`). There is no adapter interface.
-- The hub lives in the `hub/` crate (no Tauri dependency): store, channels, scheduler, runner, API, CLI and MCP. `lydrad` runs on macOS and in Docker.
+- The hub lives in the `hub/` crate (no Tauri dependency): store, channels, scheduler, runner, API, CLI and MCP. `lydrad` runs on macOS (SMAppService), on Linux (a systemd user service that `daemon.rs` writes) and in Docker. Windows does not have it yet.
 - Lydra is a companion to usage-band. It works alone.
 
 ## Build / run

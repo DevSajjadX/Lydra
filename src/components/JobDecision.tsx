@@ -239,7 +239,7 @@ export function RunOutput({ d, m, j, fmt, whole }: { d: HubData; m: Machine; j: 
   const note = !j.running && last && last.run!.exit === j.run.lastExit && secs(last.ts) >= secs(j.run.lastRunAt ?? "") ? last : undefined;
   const [all, setAll] = useState(false);
   const fromLog = !note || all;
-  const log = useLog(fromLog, () => api.hubJobLog(m.name, name), `${m.name ?? "."}/${name}/${j.run.lastRunAt}/${j.running}`, j.running);
+  const log = useLog(fromLog, () => api.hubJobLog(m.name, name), `${m.name ?? "."}/${name}/${j.run.lastRunAt}/${j.running}/${m.state}`, j.running);
   const none = <p className="dim">No output from this run.</p>;
   return (
     <section aria-label="Output">

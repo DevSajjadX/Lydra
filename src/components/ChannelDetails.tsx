@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { claimText, hostKey, hostLabel, timeText, versionText } from "../hub";
 import { latest } from "../needsYou";
+import { MAC, thisComputer } from "../system";
 import type { ChannelKind, ChannelLevel, ChannelReach, ChannelState, HubNote, HubSource, Machine } from "../types";
 import { channelsOf, opKey, sourcesOf, type HubData } from "../useHub";
 import { LEVEL_TEXT, MoreCue, REACH_TEXT, errorText, failOf, outcomeText, skipReason, useScrollCue, validSource } from "./ChannelParts";
@@ -22,7 +23,7 @@ export interface KindInfo {
   secret?: { label: string; required: boolean };
 }
 export const KIND_INFO: Record<ChannelKind, KindInfo> = {
-  desktop: { blurb: "Banners on this Mac", needs: "Needs macOS" },
+  desktop: { blurb: `Banners on ${thisComputer}`, needs: "Needs a desktop" },
   telegram: { blurb: "Bot token and chat ID", field: { key: "chatId", label: "Chat ID", edit: "Edit chat ID" }, secret: { label: "Bot token", required: true } },
   webhook: { blurb: "Posts JSON to an address", field: { key: "url", label: "Address", edit: "Edit address", placeholder: "https://" }, secret: { label: "Bearer token", required: false } },
 };
@@ -399,7 +400,7 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
             )}
             {failed?.hint && <p>{failed.hint}</p>}
             {testing && <p className="dim" role="status">Sending…</p>}
-            {!bad && tested && c.kind === "desktop" && <p className="dim">No banner? Allow Lydra in System Settings, Notifications.</p>}
+            {!bad && tested && c.kind === "desktop" && <p className="dim">No banner? {MAC ? "Allow Lydra in System Settings, Notifications." : "Turn off Do Not Disturb in your desktop's notification settings."}</p>}
           </div>
 
           {typed && (

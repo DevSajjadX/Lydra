@@ -115,14 +115,24 @@ pub fn run() {
             if !std::env::args().any(|a| a == "--hidden") {
                 tray::show_main(&handle);
             }
-            let st = daemon::ensure(&|m| state.log(m));
-            if st != daemon::DaemonState::Unsupported {
-                state.log(&format!("lydrad: {st:?}"));
-            }
-            #[cfg(target_os = "macos")]
-            if st == daemon::DaemonState::Enabled {
-                let h = handle.clone();
-                tauri::async_runtime::spawn(daemon::restart_if_stale(move |m| h.state::<AppState>().log(m)));
+            let h = handle.clone();
+            let start_hub = move || {
+                let state = h.state::<AppState>();
+                let st = daemon::ensure(&|m| state.log(m));
+                if st != daemon::DaemonState::Unsupported {
+                    state.log(&format!("lydrad: {st:?}"));
+                }
+                #[cfg(unix)]
+                if st == daemon::DaemonState::Enabled {
+                    let h = h.clone();
+                    tauri::async_runtime::spawn(daemon::restart_if_stale(move |m| h.state::<AppState>().log(m)));
+                }
+            };
+            // systemd can answer slowly, and the window must not wait for it.
+            if cfg!(target_os = "linux") {
+                std::thread::spawn(start_hub);
+            } else {
+                start_hub();
             }
             scheduler::spawn(handle);
             Ok(())

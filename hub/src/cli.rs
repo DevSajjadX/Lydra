@@ -234,7 +234,7 @@ async fn dispatch(store: &Store, g: Global, cmd: &str, mut a: Vec<String>) -> Re
             match r {
                 Ok(v) => print(&v),
                 Err(ClientErr::Down) if host.is_none() => {
-                    if cfg!(target_os = "macos") {
+                    if crate::channels::can_banner() {
                         let _ = crate::channels::banner(&format!("{title} (lydrad is down)"), message).await;
                     }
                     return Err(ClientErr::Down.into());

@@ -274,7 +274,7 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
 function JobOutput({ m, j, fmt }: { m: Machine; j: HubJob; fmt: LogTimeFormat }) {
   // A job that never ran has no log to read, so no block waits for one.
   const ran = !!j.run.lastRunAt || j.running;
-  const log = useLog(ran, () => api.hubJobLog(m.name, j.job.name), `${hostKey(m.name)}/${j.job.name}/${j.run.lastRunAt}/${j.running}`, j.running);
+  const log = useLog(ran, () => api.hubJobLog(m.name, j.job.name), `${hostKey(m.name)}/${j.job.name}/${j.run.lastRunAt}/${j.running}/${m.state}`, j.running);
   return (
     <section aria-label="Output">
       <h3>Output</h3>

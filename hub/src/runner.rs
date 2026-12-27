@@ -342,6 +342,23 @@ fn make_pipe() -> io::Result<(pipe::Receiver, OwnedFd)> {
     }
 }
 
+/// systemd's current variables for this user. lydrad starts before the desktop sets `DISPLAY` and the user's `PATH`, so its
+/// own copy differs between a start at login and one from the app. Empty when systemd did not start this lydrad.
+#[cfg(target_os = "linux")]
+fn session_env() -> Vec<(String, String)> {
+    if std::env::var("SYSTEMD_EXEC_PID").ok() != Some(std::process::id().to_string()) {
+        return Vec::new();
+    }
+    let read = || {
+        let m = ["org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager", "Environment"];
+        let out = std::process::Command::new("busctl").args(["--user", "--timeout=2", "--json=short", "get-property"]).args(m).output().ok()?;
+        let v: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
+        let vars = v.get("data")?.as_array()?.iter().filter_map(|e| e.as_str()?.split_once('='));
+        Some(vars.map(|(k, v)| (k.to_string(), v.to_string())).collect())
+    };
+    read().unwrap_or_default()
+}
+
 #[cfg(not(target_os = "macos"))]
 fn spawn(job: &Job, cwd: &Path, token: Option<&str>) -> io::Result<Spawned> {
     use std::os::unix::process::ExitStatusExt;
@@ -349,6 +366,8 @@ fn spawn(job: &Job, cwd: &Path, token: Option<&str>) -> io::Result<Spawned> {
     let (out, w) = make_pipe()?;
     let (err, we) = make_pipe()?;
     let mut cmd = tokio::process::Command::new(&job.cmd[0]);
+    #[cfg(target_os = "linux")]
+    cmd.envs(session_env());
     cmd.args(&job.cmd[1..])
         .current_dir(cwd)
         .env_remove("LYDRA_JOB_TOKEN")

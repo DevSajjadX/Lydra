@@ -58,7 +58,7 @@ async fn run(store: Store) -> i32 {
     let cfg = match Config::load(&store.config()) {
         Ok(c) if store.config().exists() => c,
         Ok(_) => {
-            let c = Config::seed(std::env::consts::OS, std::env::var("LYDRA_REMOTE").is_ok_and(|v| v == "1"));
+            let c = Config::seed(crate::channels::can_banner(), std::env::var("LYDRA_REMOTE").is_ok_and(|v| v == "1"));
             if let Err(e) = c.save(&store.config()) {
                 die(&format!("cannot write config.json: {:?}", e.kind()));
             }

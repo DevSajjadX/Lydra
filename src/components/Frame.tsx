@@ -1,6 +1,7 @@
 // The window frame: the places, the sidebar that lists them, and the toolbar menu that replaces it below 900 px.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { badgeText } from "../hub";
+import { MAC } from "../system";
 import Menu from "./Menu";
 import { useRoving } from "./useRoving";
 import {
@@ -9,8 +10,8 @@ import {
 
 export type Place = "accounts" | "needs" | "notifications" | "jobs" | "sessions" | "channels" | "machines" | "settings";
 
-/** In sidebar order, which is also Command 1 to 7. Settings sits apart at the bottom. */
-export const PLACES: [Exclude<Place, "settings">, string, () => ReactNode][] = [
+/** In sidebar order, which is also Command (Ctrl) 1 to 7. Settings sits apart at the bottom. */
+const ALL: [Exclude<Place, "settings">, string, () => ReactNode][] = [
   ["accounts", "Accounts", AccountsIcon],
   ["needs", "Needs You", NeedsYouIcon],
   ["notifications", "Notifications", BellIcon],
@@ -19,6 +20,8 @@ export const PLACES: [Exclude<Place, "settings">, string, () => ReactNode][] = [
   ["channels", "Channels", ChannelsIcon],
   ["machines", "Machines", MachinesIcon],
 ];
+// Lydra finds live Claude Code sessions on macOS only.
+export const PLACES = MAC ? ALL : ALL.filter(([id]) => id !== "sessions");
 export const placeLabel = (p: Place) => PLACES.find(([id]) => id === p)?.[1] ?? "Settings";
 
 export interface Marks {

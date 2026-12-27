@@ -31,7 +31,7 @@ const FIXED_ERRORS: Record<string, string> = {
   "no-url": "No address",
   connect: "Could not reach the service",
   timeout: "No answer in 10 s",
-  unsupported: "Desktop banners need macOS",
+  unsupported: "This machine can't show banners",
 };
 
 export interface Failed {
