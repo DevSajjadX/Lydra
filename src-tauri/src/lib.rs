@@ -9,6 +9,8 @@ mod commands;
 pub mod open;
 pub mod scheduler;
 pub mod settings;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod sign_in_route;
 mod state;
 pub mod status_cli;
 pub mod sync;
@@ -107,6 +109,7 @@ pub fn run() {
             for e in &report.errors {
                 state.log(&format!("first run: {e}"));
             }
+            commands::end_sign_in_route(&handle);
             tray::build(&handle)?;
             // The window starts hidden (tauri.conf.json); an autostart launch keeps it that way.
             if !std::env::args().any(|a| a == "--hidden") {
@@ -165,6 +168,8 @@ pub fn run() {
             tray::show_main(app);
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = (app, event);
+        if let tauri::RunEvent::Exit = event {
+            commands::end_sign_in_route(app);
+        }
     });
 }

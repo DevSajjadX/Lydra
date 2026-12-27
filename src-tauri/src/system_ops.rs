@@ -87,21 +87,30 @@ impl Ops for SystemOps<'_> {
             .map_err(|e| OpsError::Failed(format!("Could not start Claude: {e}")))
     }
 
+    #[cfg(not(any(target_os = "macos", windows)))]
+    fn launch(&self, spec: &LaunchSpec) -> Result<(), OpsError> {
+        use std::process::{Command, Stdio};
+        let mut child = Command::new("claude-desktop")
+            .args(data_dir_arg(spec))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => {
+                    OpsError::Failed("Could not find Claude. Install Claude for Linux, then try again.".into())
+                }
+                _ => OpsError::Failed(format!("Could not start Claude: {e}")),
+            })?;
+        // Linux keeps an ended child in the process list until its parent waits for it.
+        std::thread::spawn(move || child.wait());
+        Ok(())
+    }
+
     /// A second start on a folder in use hands over to the window that has it.
-    #[cfg(windows)]
+    #[cfg(not(target_os = "macos"))]
     fn raise(&self, _: u32, spec: &LaunchSpec) -> Result<(), OpsError> {
         self.launch(spec)
-    }
-
-    // shortcut: Linux has no spike yet, so Open is not supported there. Retire these two when it passes.
-    #[cfg(not(any(target_os = "macos", windows)))]
-    fn launch(&self, _: &LaunchSpec) -> Result<(), OpsError> {
-        Err(OpsError::Unsupported("Linux launch waits for its spike"))
-    }
-
-    #[cfg(not(any(target_os = "macos", windows)))]
-    fn raise(&self, _: u32, _: &LaunchSpec) -> Result<(), OpsError> {
-        Err(OpsError::Unsupported("Linux raise waits for its spike"))
     }
 
     // shortcut: no quit off macOS. Restart Manager (`RmShutdown`, flags 0) quits Claude politely. Add it with
@@ -149,9 +158,9 @@ pub fn stop_session(_: u32, _: f64) -> Result<(), String> {
 /// `open -n -a Claude [--args --user-data-dir=<root>]`: a new instance, with its own data dir unless it is the default.
 pub fn mac_open_args(spec: &LaunchSpec) -> Vec<String> {
     let mut a: Vec<String> = ["-n", "-a", "Claude"].map(String::from).into();
-    if let Some(d) = &spec.user_data_dir {
+    if let Some(d) = data_dir_arg(spec) {
         a.push("--args".into());
-        a.push(format!("--user-data-dir={}", d.display()));
+        a.push(d);
     }
     a
 }
@@ -170,12 +179,12 @@ pub fn windows_command(
         OpsError::Failed("Could not find Claude. Install it, or turn on its alias in Windows Settings, Apps, Advanced app settings, App execution aliases.".into())
     })?;
     // `Command` quotes an argument with spaces itself.
-    let args = spec
-        .user_data_dir
-        .iter()
-        .map(|d| format!("--user-data-dir={}", d.display()))
-        .collect();
-    Ok((program, args))
+    Ok((program, data_dir_arg(spec).into_iter().collect()))
+}
+
+/// `--user-data-dir=<root>`, or nothing for the default account.
+fn data_dir_arg(spec: &LaunchSpec) -> Option<String> {
+    spec.user_data_dir.as_ref().map(|d| format!("--user-data-dir={}", d.display()))
 }
 
 #[cfg(test)]

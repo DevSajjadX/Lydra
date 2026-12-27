@@ -21,16 +21,28 @@ pub trait ProcessSource {
     fn list(&self) -> Result<Vec<ProcInfo>, String>;
 }
 
-/// The Claude desktop executable: `.../Contents/MacOS/Claude`, or `claude.exe` in a Windows install folder.
+/// The Claude desktop executable: `.../Contents/MacOS/Claude`, `claude-desktop` in its Linux package folder, or
+/// `claude.exe` in a Windows install folder.
 /// The `claude` CLI and `Claude Helper (...)` do not match.
 pub fn is_claude_exe(exe: &str) -> bool {
-    if exe.ends_with("/Contents/MacOS/Claude") {
+    if exe.ends_with("/Contents/MacOS/Claude") || exe.ends_with("/claude-desktop/claude-desktop") {
         return true;
     }
     // Windows: Claude Code is also `claude.exe`, so the install folder decides, not the file name.
     let p = exe.replace('/', "\\").to_ascii_lowercase();
     p.ends_with("\\claude.exe")
         && (p.contains("\\windowsapps\\claude_") || p.contains("\\anthropicclaude\\"))
+}
+
+/// The arguments of a process whose command line may be one string. On Linux, Claude rewrites it that way, joined with
+/// spaces. A value runs to the next ` --`, so a folder name with a space stays whole. A link Claude was started with
+/// comes last: it can carry sign-in data, so it is dropped here.
+fn split_args(args: Vec<String>) -> Vec<String> {
+    let [line] = &args[..] else { return args };
+    let line = line.split(" claude://").next().unwrap_or(line);
+    let mut parts = line.split(" --");
+    let program = parts.next().map(String::from);
+    program.into_iter().chain(parts.map(|p| format!("--{p}"))).collect()
 }
 
 /// Data root of a main Claude process: `--user-data-dir` value, else `default_root`. None for helpers
@@ -124,7 +136,7 @@ pub struct SysinfoSource;
 
 impl ProcessSource for SysinfoSource {
     fn list(&self) -> Result<Vec<ProcInfo>, String> {
-        use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+        use sysinfo::{ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
         let mut sys = System::new();
         let kind = ProcessRefreshKind::nothing()
             .with_exe(UpdateKind::Always)
@@ -139,6 +151,10 @@ impl ProcessSource for SysinfoSource {
             if p.thread_kind().is_some() {
                 continue;
             }
+            // A process that ended and waits for its parent has no command line either. It runs nothing.
+            if p.status() == ProcessStatus::Zombie {
+                continue;
+            }
             let args: Vec<String> = p
                 .cmd()
                 .iter()
@@ -148,6 +164,7 @@ impl ProcessSource for SysinfoSource {
                 .exe()
                 .map(|e| e.to_string_lossy().into_owned())
                 .or_else(|| args.first().cloned());
+            let args = if cfg!(target_os = "linux") { split_args(args) } else { args };
             let name = p.name().to_string_lossy().to_lowercase();
             let Some(exe) = exe else {
                 // A process named like Claude whose command line we cannot read could be a main window.
@@ -308,6 +325,25 @@ mod tests {
         ] {
             assert!(!is_claude_exe(no), "{no}");
         }
+    }
+
+    /// The command lines as `/proc/<pid>/cmdline` shows them for Claude 20.3155.1 on Debian 13.
+    #[test]
+    fn linux_command_lines_are_one_string() {
+        const EXE: &str = "/usr/lib/claude-desktop/claude-desktop";
+        let d = Path::new("/M");
+        let root = |rest: &str| {
+            let mut i = p(EXE, &[], 1, 0.0);
+            i.args = split_args(vec![format!("{EXE}{rest}")]);
+            proc_root(&i, d)
+        };
+        assert_eq!(root(""), Some(PathBuf::from("/M")));
+        assert_eq!(root(" --user-data-dir=/h/a b/work --lang=en"), Some(PathBuf::from("/h/a b/work")));
+        assert_eq!(root(" --user-data-dir=/h/work claude://x?a=1"), Some(PathBuf::from("/h/work")));
+        assert_eq!(root(" --type=zygote --no-zygote-sandbox"), None);
+        assert_eq!(root(" --type=renderer --user-data-dir=/h/work"), None);
+        assert!(!is_claude_exe("/usr/lib/claude-desktop/chrome_crashpad_handler"));
+        assert!(!is_claude_exe("/h/.config/Claude/claude-code/2.1.358/claude"));
     }
 
     #[test]

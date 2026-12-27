@@ -35,9 +35,11 @@ sudo apt install ./Lydra_*_Linux_x64.deb
 
 ## Add your accounts
 
-Quit your open Claude windows first, or the sign-in may land in the wrong account.
+On a Mac or on Windows, quit your open Claude windows first, or the sign-in may land in the wrong account.
 
 Click **+**, give the account a name, then click **Open** and sign in to Claude as usual. Do the same for the next one. You can give each account a color to tell the windows apart.
+
+On Linux, sign in within 10 minutes of clicking **Open**. After that, the browser opens your default account instead, and you click **Open** again.
 
 ## Share sessions between accounts
 

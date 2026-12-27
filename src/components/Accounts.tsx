@@ -42,11 +42,15 @@ export function problemOf(a: AccountStatus): { cls: string; text: string } | nul
   return null;
 }
 
-export const SIGN_IN_NOTE = "Quit your other Claude windows before you sign in. The sign-in can open in another account.";
+const LINUX = /Linux/.test(navigator.userAgent);
+export const SIGN_IN_NOTE = LINUX
+  ? "Click Open here, then sign in within 10 minutes. After that, the browser opens your default account."
+  : "Quit your other Claude windows before you sign in. The sign-in can open in another account.";
 
 /** Another account has a Claude window open. */
 export const othersRunning = (all: AccountStatus[], id: string) => all.some((o) => o.id !== id && o.running);
-export const signInNote = (a: AccountStatus, otherRunning: boolean) => !a.resolved && otherRunning;
+/** On Linux the browser finds this account only for a while after its Open (`sign_in_route.rs`), whatever else runs. */
+export const signInNote = (a: AccountStatus, otherRunning: boolean) => !a.resolved && (LINUX ? a.removable : otherRunning);
 
 export function Chip({ a }: { a: AccountStatus }) {
   return (

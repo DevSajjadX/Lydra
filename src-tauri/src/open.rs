@@ -28,7 +28,7 @@ pub trait Ops {
     /// root that is just starting). A busy lock runs `then` without a fresh sync.
     fn sync_then(&self, then: &mut dyn FnMut() -> Result<(), OpsError>) -> Result<(), OpsError>;
     fn launch(&self, spec: &LaunchSpec) -> Result<(), OpsError>;
-    /// Brings the open window forward. `spec` is how it was started: Windows raises by launching it again.
+    /// Brings the open window forward. `spec` is how it was started: Windows and Linux raise by launching it again.
     fn raise(&self, pid: u32, spec: &LaunchSpec) -> Result<(), OpsError>;
     /// Asks the window to quit. Never forces it.
     fn quit(&self, pid: u32) -> Result<(), OpsError>;
