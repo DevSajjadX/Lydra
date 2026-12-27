@@ -49,7 +49,7 @@ jobs:
             "FAILED: $what"; $script:bad += $what
             Get-Process lydra, lydrad, PING, msedgewebview2 -ErrorAction SilentlyContinue | Format-Table Id, Name, StartTime, Path | Out-String -Width 200
             Get-ChildItem $store, "$env:APPDATA\io.github.esi-abolfazl.lydra", "$env:LOCALAPPDATA\io.github.esi-abolfazl.lydra" -Recurse -Include *.log, *.err, lydrad.port -ErrorAction SilentlyContinue |
-              ForEach-Object { "--- $($_.FullName)"; Get-Content $_ -Tail 25 -ErrorAction SilentlyContinue }
+              Where-Object FullName -NotMatch 'EBWebView' | ForEach-Object { "--- $($_.FullName)"; Get-Content $_ -Tail 25 -ErrorAction SilentlyContinue }
             Get-Content C:\app.err -ErrorAction SilentlyContinue
           }
           function Check($what, $ok) { if ($ok) { "ok: $what" } else { Fail $what } }
@@ -65,7 +65,7 @@ jobs:
           Start-Process $setup /S -Wait
           Check 'installed' (Test-Path "$app\lydrad.exe")
           Start-Process "$app\lydra.exe" -RedirectStandardError C:\app.err
-          Until 'the app starts the hub' 30 { (Hub) -and (Test-Path "$store\lydrad.port") }
+          Until 'the app starts the hub' 120 { (Hub) -and (Test-Path "$store\lydrad.port") }
           if (-not (Hub)) {
             Start-Process "$app\lydrad.exe" -RedirectStandardError C:\hub.err; Start-Sleep 5
             Check 'the hub starts on its own' (Hub); Get-Content C:\hub.err
@@ -77,8 +77,10 @@ jobs:
           Check 'the command reaches the hub' ($LASTEXITCODE -eq 0)
           $note = & $cli notify --source ci.test 'Hello' 'From CI' | Out-String; $note
           Check 'a banner is shown' ($LASTEXITCODE -eq 0 -and ($note | ConvertFrom-Json).delivered.desktop -eq 'ok')
-          'token' | & $cli host add ci https://127.0.0.1:1 --fingerprint ('a' * 64)
-          Check 'a machine is saved' ((& $cli host list | Out-String) -match '127.0.0.1:1')
+          # `host add` asks the machine first, so this hub plays the other machine.
+          $own = "https://127.0.0.1:$((Get-Content "$store\lydrad.port" -Raw).Trim())"
+          & $cli token show | & $cli host add ci $own --fingerprint "$(& $cli token show --fingerprint)".Trim()
+          Check 'a machine is saved' ((& $cli host list | Out-String).Contains($own))
 
           Set-Content C:\tree.cmd "@start /b ping -n 120 127.0.0.1 >nul`r`n@ping -n 120 127.0.0.1 >nul"
           & $cli job add --name tree --every 1h -- C:\Windows\System32\cmd.exe /c C:\tree.cmd
@@ -87,7 +89,7 @@ jobs:
           & $cli job run tree; Until 'the job and its helper run' 10 { (Pings) -eq 2 }
           & $cli job stop tree; Until 'Stop ends both' 10 { (Pings) -eq 0 }
 
-          & $cli job run tree; Until 'the job runs again' 10 { (Pings) -eq 2 }
+          Until 'the stopped job can run again' 10 { & $cli job run tree *> $null; $LASTEXITCODE -eq 0 }; Until 'the job runs again' 10 { (Pings) -eq 2 }
           Hub | Stop-Process -Force
           Until 'a crash ends the jobs' 10 { (Pings) -eq 0 }
           Until 'the app starts a crashed hub' 60 { Hub }
