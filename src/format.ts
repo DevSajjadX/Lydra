@@ -1,4 +1,4 @@
-/** usage-band's bar color, ported from hooks/pills.ts:236-254 (format.test.ts holds values from the original). */
+/** Lydra Band's bar color, ported from hooks/pills.ts:236-254 (format.test.ts holds values from the original). */
 const GREY = "#9a988f";
 const STOPS: [number, [number, number, number]][] = [
   [60, [0xf5, 0xb5, 0x44]],
@@ -49,7 +49,7 @@ export const updatedText =(atMs: number, nowMs: number) => `Updated ${ageText(at
 /** A reading older than this shows its age on the collapsed row too. Fresher ones show it only in the details. */
 export const OLD_READING_MS = 3_600_000;
 
-/** The label rule of usage-band and the Rust side: at most 16 UTF-16 units, no ":" or ",", no control character. */
+/** The label rule of Lydra Band and the Rust side: at most 16 UTF-16 units, no ":" or ",", no control character. */
 export function labelOk(label: string): boolean {
   // eslint-disable-next-line no-control-regex
   return label.length <= 16 && !/[:,\u0000-\u001f]/.test(label);

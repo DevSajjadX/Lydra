@@ -212,7 +212,7 @@ describe("Account row and details", () => {
       expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     });
 
-    it("counts an emoji as two units, like usage-band", () => {
+    it("counts an emoji as two units, like Lydra Band", () => {
       render(<Card a={WORK} />);
       edit();
       fireEvent.change(screen.getByLabelText("Label"), { target: { value: "🙂".repeat(8) } });

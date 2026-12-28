@@ -3,7 +3,7 @@ import { useDirty } from "./Discard";
 import { useMounted } from "./Views";
 import { labelOk, PALETTE, textOn } from "../format";
 
-/** The palette's names are data shared with usage-band; on screen they start with a capital. */
+/** The palette's names are data shared with Lydra Band; on screen they start with a capital. */
 const colorName = (n: string) => n[0].toUpperCase() + n.slice(1);
 import type { AccountStatus } from "../types";
 import { CheckIcon } from "./icons";

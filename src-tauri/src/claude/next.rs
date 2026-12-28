@@ -8,7 +8,7 @@ use super::status::{AccountStatus, Source};
 ///   Anything else (unresolved, no data, unreadable) never gets the badge. Nor does an account that shares its
 ///   login with another one: its numbers may be the other's.
 /// - A candidate is blocked when a counted row is at 100% or more. A blocked account never wins.
-/// - Room left is the lower of (100 - 5-hour pct) and (100 - 7-day pct). In a usage-band reading a
+/// - Room left is the lower of (100 - 5-hour pct) and (100 - 7-day pct). In a Lydra Band reading a
 ///   window past its reset is dropped, so a missing row means that window reset: 0% used. Without
 ///   reset data (usage history) a missing row leaves the room unknown (the one known value only
 ///   orders unknowns), and the account ranks after every account with both rows.

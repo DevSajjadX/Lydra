@@ -9,7 +9,7 @@ related_targets: ["src/App.css","src/tokens.css","src/components/Accounts.tsx","
 
 - **Scope:** every place in the window: Accounts, Needs You, Notifications, Jobs, Sessions, Channels, Machines, Settings.
 - **Mode:** operate. **Audience, job, proof:** `docs/design/context-lydra.md`.
-- **Constraints:** macOS, Windows, Linux; light and dark; 400 to 1400 px wide; meter colors match usage-band; no Claude tokens, ever.
+- **Constraints:** macOS, Windows, Linux; light and dark; 400 to 1400 px wide; meter colors match Lydra Band; no Claude tokens, ever.
 - **Structure:** `.claude/redesign/lydra-2026-12/structure.md` and `wireframe-a.md`, `-b.md`, `-c.md`.
 - **Chosen sketch:** `.impeccable/mocks/decision/canon.html`. This file and the structure files above stay on the owner's Mac, not in git.
 

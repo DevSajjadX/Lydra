@@ -29,11 +29,11 @@ The folder `scratch-workspaces/<acct>/<org>/` that holds a session's working fil
 _Avoid_: temp folder, sandbox
 
 **Frame**:
-The color and label file `frames/<uuid>.json` that usage-band draws around an account's window. Lydra reads and writes it.
+The color and label file `frames/<uuid>.json` that Lydra Band draws around an account's window. Lydra reads and writes it.
 _Avoid_: border, theme
 
 **Limits**:
-The usage rows of an account (5-hour and weekly use, reset times) from usage-band's `limits/<uuid>.json`. Without usage-band, Lydra reads `plan-usage-history.json`.
+The usage rows of an account (5-hour and weekly use, reset times) from Lydra Band's `limits/<uuid>.json`. Without Lydra Band, Lydra reads `plan-usage-history.json`.
 _Avoid_: quota, usage (bare)
 
 ## Background hub

@@ -8,7 +8,7 @@ export default defineConfig({
     setupFiles: ["src/test/setup.ts"],
     // Only scan vitest specs
     include: ["src/**/*.test.{ts,tsx}"],
-    // tokens.css as text: format.test.ts checks the Fable shade against usage-band.
+    // tokens.css as text: format.test.ts checks the Fable shade against Lydra Band.
     css: { include: [/tokens\.css/] },
   },
 });

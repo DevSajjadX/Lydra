@@ -101,13 +101,46 @@ Updates install on their own. You can turn that off in Settings.
 
 ## Nice extras
 
-If you use the usage-band mod for Claude desktop, Lydra also shows when each limit resets, and warns you when you're on pace to run out before then.
+With Lydra Band installed (see below), Lydra also shows when each limit resets, and warns you when you're on pace to run out before then.
 
 If you want the limits in a script, there's a small tool inside the app:
 
 ```bash
 /Applications/Lydra.app/Contents/MacOS/lydra-status --json
 ```
+
+## Lydra Band and Lydra Review
+
+These two tools for Claude Code live in this repo. You can install either one on its own, with or without the Lydra app.
+
+**Lydra Band** (it used to be called usage-band) puts your 5-hour and 7-day limits above the Claude Code prompt and warns you when you're on pace to run out. You also get the tokens, context, cost and last test run of the session.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/lydra-band-dark.png">
+  <img src="docs/images/lydra-band-light.png" alt="Two usage bands. The blue one, labeled WORK, is at 72% of its 5-hour limit and warns that it will be full in 1 hour 19 minutes. The green one, labeled HOME, is at 12%.">
+</picture>
+
+The numbers in this picture are made up.
+
+```bash
+claude plugin install lydra-band --marketplace Esi-Abolfazl/Lydra
+```
+
+If you already have usage-band, keep only one of the two, or you get two bands. [More about Lydra Band](docs/lydra-band.md) covers the details pane and the account colors.
+
+**Lydra Review** is the `retro` skill. It looks back at a session and suggests up to three changes to your rules. Nothing changes until you say yes.
+
+```bash
+claude plugin install lydra-review --marketplace Esi-Abolfazl/Lydra
+```
+
+Or, for Codex, Cursor and other agents:
+
+```bash
+npx skills add Esi-Abolfazl/Lydra --skill retro
+```
+
+Then ask for a retro at the end of a session. [More about Lydra Review](docs/lydra-review.md) has the setup for running it without asking.
 
 ## Work on Lydra
 
@@ -121,4 +154,4 @@ pnpm test
 
 The [changelog](CHANGELOG.md) has what's new, and the reasons behind the bigger decisions are in [docs/adr](docs/adr).
 
-MIT licensed. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+MIT licensed, except [tools/lydra-review-automation](tools/lydra-review-automation), which has [its own license](tools/lydra-review-automation/LICENSE.md). See [LICENSE](LICENSE) and [NOTICE](NOTICE).

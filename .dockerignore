@@ -9,6 +9,8 @@ dist
 src
 public
 tests
+tools
+scripts
 docs
 kb
 src-tauri/icons

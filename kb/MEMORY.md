@@ -9,6 +9,8 @@ What this project has learned: the owner's answers, rules they set, and mistakes
 ## Rules and choices
 - [No tokens, ever](no-tokens.md) · no Claude tokens or cookies; network only to the updater, user channels and the user's own hosts
 - [Expanded row hides its summary](expanded-row-hides-summary.md) · only for a row that expands in place; a selected row beside its details keeps its meters
+- [No unasked band changes](no-unasked-band-changes.md) · change Lydra Band only when asked for it
+- [Lydra Band pane and tooltips](lydra-band-pane-and-tooltips.md) · no card tooltips, no small pane form; log what the app sends before building for it
 
 ## Mistakes not to repeat
 - [Unix-only tests need a gate](unix-only-tests.md) · symlinks, file modes, / paths or scratch paths: add #[cfg(unix)] before a push
@@ -16,6 +18,10 @@ What this project has learned: the owner's answers, rules they set, and mistakes
 - [Try it in the real Claude window](try-in-real-claude.md) · a file Claude writes may be only a copy; prove a new write there before a release
 - [Sealed signature for the login item](sealed-signature-for-login-item.md) · keep signingIdentity "-"; check codesign --strict before a release
 - [Icons come from Lucide](icons-from-lucide.md) · sketches too; a hand-drawn gear read as a light/dark switch twice
+- [Tool version in both files](tool-version-both-files.md) · plugin.json and hooks/version.ts, run scripts/tool-version.sh
+- [Lydra Band share check](lydra-band-share-check.md) · test the rates against the bars alone (about 6 to 1); add promotions to PROMOS
 
 ## Reference
 - [CI Node version](ci-node-version.md) · newest LTS Node; can fail where the local Node passes
+- [Run the tool tests](run-tool-tests.md) · claude plugin test tools/lydra-band; the rest is the CI job `tools`
+- [Dev mod gets default options](dev-mod-gets-default-options.md) · use /lydra-band frame to test frames

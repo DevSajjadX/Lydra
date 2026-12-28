@@ -1,4 +1,4 @@
-//! Fallback when usage-band is not installed: Claude desktop's own `plan-usage-history.json`
+//! Fallback when Lydra Band is not installed: Claude desktop's own `plan-usage-history.json`
 //! (`{version, samples:[{t, org, u:{fh, sd}}]}`, `t` in ms, `fh` the 5-hour and `sd` the weekly percent).
 //! It has no reset times, so a row has no mark and no pace; the caller shows `age_ms`.
 use super::limits::{js_round, level, LimitRow, FIVE_HOUR_MS, WEEK_MS};

@@ -1,5 +1,5 @@
-//! Reads usage-band's per-account limits file (`<config>/usage-band/limits/<account uuid>.json`).
-//! Mirrors usage-band `hooks/view.ts` (readLimit, keptLimits, polledFresh, windowLabel), `pills.ts`
+//! Reads Lydra Band's per-account limits file (`<config>/usage-band/limits/<account uuid>.json`).
+//! Mirrors Lydra Band `hooks/view.ts` (readLimit, keptLimits, polledFresh, windowLabel), `pills.ts`
 //! (level) and the details pane's per-model split. Pure: paths and `now_ms` come in, no clock, no $HOME.
 //! Lydra only reads local files here: no tokens, no network.
 use serde::Serialize;
@@ -101,7 +101,7 @@ pub enum State {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct AccountLimits {
     pub state: State,
-    /// When usage-band wrote the file (ms since the epoch).
+    /// When Lydra Band wrote the file (ms since the epoch).
     pub at: Option<i64>,
     pub plan: Option<String>,
     /// Order: 5-hour, per-model weekly rows, 7-day.
@@ -117,7 +117,7 @@ pub fn config_dir(env: Option<&str>, home: &Path) -> PathBuf {
     }
 }
 
-// The shared legacy `<config>/usage-band/limits.json` is deliberately not read: before usage-band 0.12.0,
+// The shared legacy `<config>/usage-band/limits.json` is deliberately not read: before Lydra Band 0.12.0,
 // sessions with no account uuid (a terminal `claude`) wrote it, so it would show an unknown account's limits.
 pub fn limits_path(config: &Path, uuid: &str) -> PathBuf {
     config
@@ -212,7 +212,7 @@ pub fn from_text(text: &str, now_ms: i64) -> AccountLimits {
         }
         _ => return empty(State::Unreadable),
     };
-    // usage-band isRateLimit: an entry not in this shape is skipped, not fatal.
+    // Lydra Band isRateLimit: an entry not in this shape is skipped, not fatal.
     let mut seen = false;
     let mut raws: Vec<Raw> = vec![];
     for e in list {
@@ -251,7 +251,7 @@ pub fn from_text(text: &str, now_ms: i64) -> AccountLimits {
             label: e.get("label").and_then(Value::as_str).map(str::to_string),
         });
     }
-    // No known window at all: usage-band shows "No reading yet".
+    // No known window at all: Lydra Band shows "No reading yet".
     if !seen {
         return empty(State::NoData);
     }
@@ -394,7 +394,7 @@ mod tests {
         }
     }
 
-    /// Every case of the parity fixture: the same inputs usage-band's code was run on.
+    /// Every case of the parity fixture: the same inputs Lydra Band's code was run on.
     #[test]
     fn matches_the_parity_fixture() {
         let fx = parity();
@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn json_without_a_finite_number_is_unreadable() {
-        // Python's float('inf') and 10**400 (self-test rows 106, 107). usage-band's JS would show Infinity%.
+        // Python's float('inf') and 10**400 (self-test rows 106, 107). Lydra Band's JS would show Infinity%.
         let at = parity()["nowMs"].as_i64().unwrap();
         for bad in ["1e400", "-1e400"] {
             let t = format!(

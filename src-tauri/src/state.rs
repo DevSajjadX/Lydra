@@ -18,7 +18,7 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub accounts_path: PathBuf,
     pub paths: SyncPaths,
-    /// `$CLAUDE_CONFIG_DIR` or `~/.claude`: usage-band's `limits/` and `frames/`.
+    /// `$CLAUDE_CONFIG_DIR` or `~/.claude`: Lydra Band's `limits/` and `frames/`.
     pub config_dir: PathBuf,
     /// Data root of the account that starts without `--user-data-dir`.
     pub default_root: PathBuf,

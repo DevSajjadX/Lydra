@@ -60,7 +60,7 @@ pub struct AccountStatus {
 
 pub struct StatusInput<'a> {
     pub accounts: &'a [Account],
-    /// `$CLAUDE_CONFIG_DIR` or `~/.claude`: where usage-band keeps `limits/` and `frames/`.
+    /// `$CLAUDE_CONFIG_DIR` or `~/.claude`: where Lydra Band keeps `limits/` and `frames/`.
     pub config_dir: &'a Path,
     pub default_root: &'a Path,
     /// See `manage::accounts_dir`.
@@ -174,7 +174,7 @@ fn one(
         Some(b) if b.state == LimitState::Unreadable => s.state = "unreadable".into(),
         _ => {}
     }
-    // Without usage-band (or without a reading from it) Claude's own history file gives the percentages.
+    // Without Lydra Band (or without a reading from it) Claude's own history file gives the percentages.
     let history = a.data_dir.join("plan-usage-history.json");
     if let Some(h) = usage_history::read(&history, None, inp.now_ms) {
         s.state = "ok".into();

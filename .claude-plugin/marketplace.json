@@ -1,0 +1,19 @@
+{
+  "name": "lydra",
+  "owner": {
+    "name": "Esi-Abolfazl"
+  },
+  "description": "Lydra's tools for Claude Code, without the app",
+  "plugins": [
+    {
+      "name": "lydra-band",
+      "source": "./tools/lydra-band",
+      "description": "Pill band above the prompt: 5h/7d limits, tokens, context, compactions, agent time, cost, tests"
+    },
+    {
+      "name": "lydra-review",
+      "source": "./tools/lydra-review",
+      "description": "Looks back at the session and suggests up to three changes to your rules. Nothing changes until you say yes"
+    }
+  ]
+}

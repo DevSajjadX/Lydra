@@ -1,5 +1,5 @@
 {
-  "about": "Shared parity cases for usage-band and Lydra. Inputs are fake. Expected values come from usage-band hooks/view.ts, pills.ts and account.ts run on the inputs (generated, not hand-computed); each case cites its source. The state field is a Lydra rule (no_data: no known window in the file; unreadable: not JSON or no limits list).",
+  "about": "Shared parity cases for Lydra Band and Lydra. Inputs are fake. Expected values come from Lydra Band's hooks/view.ts, pills.ts and account.ts run on the inputs (generated, not hand-computed); each case cites its source. The state field is a Lydra rule (no_data: no known window in the file; unreadable: not JSON or no limits list).",
   "nowMs": 1792152000000,
   "windows": {
     "fiveHourMs": 18000000,

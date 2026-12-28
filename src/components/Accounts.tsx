@@ -12,7 +12,7 @@ import { MoreIcon, SyncIcon } from "./icons";
 import { useRoving } from "./useRoving";
 import { useRowSlides } from "./motion";
 
-/** Display order: 5-hour, 7-day, then per-model rows (the data keeps usage-band's order). */
+/** Display order: 5-hour, 7-day, then per-model rows (the data keeps Lydra Band's order). */
 const RANK: Record<string, number> = { five_hour: 0, seven_day: 1 };
 export const displayOrder = <T extends { kind: string }>(rows: T[]): T[] =>
   [...rows].sort((x, y) => (RANK[x.kind] ?? 2) - (RANK[y.kind] ?? 2));

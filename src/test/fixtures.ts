@@ -2,7 +2,7 @@ import type { AccountStatus, StatusPayload } from "../types";
 
 export const NOW = 1_792_152_000_000;
 
-/** A usage-band account with a per-model split, a warning row and two new sessions. */
+/** A Lydra Band account with a per-model split, a warning row and two new sessions. */
 export const WORK: AccountStatus = {
   id: "work",
   name: "Work",

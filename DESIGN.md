@@ -89,7 +89,7 @@ Neutral grays, one saffron accent, one clay red for problems.
 
 **The Saffron Rule.** Saffron is only ever a fill. It is never text, a thin line, a badge or a warning.
 
-**The Meter Rule.** Meter colors belong to usage-band (`meterColor` in `src/format.ts`). Lydra never sets
+**The Meter Rule.** Meter colors belong to Lydra Band (`meterColor` in `src/format.ts`). Lydra never sets
 its own. The one exception is Fable's violet (`--sfab`).
 
 ## Typography

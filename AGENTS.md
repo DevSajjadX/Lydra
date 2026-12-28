@@ -7,7 +7,8 @@ Tray app that runs several Claude desktop accounts side by side, syncs their ses
 - **Tauri 2** (Rust backend) and **React + Vite + TypeScript** frontend, the same as Qanary.
 - Claude code lives in one module (`claude/`). There is no adapter interface.
 - The hub lives in the `hub/` crate (no Tauri dependency): store, channels, scheduler, runner, API, CLI and MCP. `lydrad` runs on macOS (SMAppService), on Linux (a systemd user service that `daemon.rs` writes), on Windows (a `Run` entry, and the app starts it again after a crash) and in Docker.
-- Lydra is a companion to usage-band. It works alone.
+- Lydra is a companion to Lydra Band. It works alone.
+- `tools/` holds the sources of the built-in tools: `lydra-band` (a Claude Code mod), `lydra-review` (the `retro` skill) and `lydra-review-automation` (its background job, not MIT). `.claude-plugin/marketplace.json` lets people install the first two without the app.
 
 ## Build / run
 
@@ -42,6 +43,7 @@ Lydra never reads, copies, stores or sends Claude tokens or cookies.
 
 - `.github/workflows/release.yml` runs on a `v*` tag. It checks the tag against `package.json`, `Cargo.toml` and `tauri.conf.json`, then builds and publishes.
 - The updater pubkey in `tauri.conf.json` is the owner's minisign key `3FE8124B0ECD4971`. A release needs the repo secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (check with `gh secret list -R Esi-Abolfazl/Lydra`; names only). Never tag without both.
+- A tool has its own release: run `.github/workflows/tools.yml` by hand on `main`. It publishes to the prerelease `tools`, which must never become the latest release.
 - `createUpdaterArtifacts` is on, so a local `pnpm tauri build` with bundles also needs `TAURI_SIGNING_PRIVATE_KEY` set.
 
 ## Rules for every phase

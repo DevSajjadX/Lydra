@@ -1,5 +1,5 @@
 //! Account frame files (`<config>/usage-band/frames/<account uuid>.json`, shape `{label,color,side,at}`).
-//! Shared with usage-band, which reads them and writes them through `/usage-band frame`. Mirrors
+//! Shared with Lydra Band, which reads them and writes them through `/lydra-band frame`. Mirrors
 //! `hooks/account.ts` (PALETTE, parseColor, parseFrameFile, mix). Pure over paths; `now_ms` comes in.
 use serde::Serialize;
 use std::io;
@@ -110,7 +110,7 @@ pub fn read(path: &Path) -> Option<Frame> {
 }
 
 /// Atomic: writes a unique temp file next to the target, then renames over it (the temp file is removed when
-/// the rename fails). Creates the folder. Refuses a label or color that usage-band would not read.
+/// the rename fails). Creates the folder. Refuses a label or color that Lydra Band would not read.
 pub fn write(path: &Path, label: &str, color: &str, side: Side, now_ms: i64) -> io::Result<()> {
     if !label_ok(label) || parse_color(color).as_deref() != Some(color) {
         return Err(io::Error::new(

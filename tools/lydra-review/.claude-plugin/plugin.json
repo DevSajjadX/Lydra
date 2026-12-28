@@ -1,0 +1,10 @@
+{
+  "name": "lydra-review",
+  "version": "1.0.0",
+  "description": "Looks back at the session and suggests up to three changes to your rules. Nothing changes until you say yes",
+  "author": {
+    "name": "Esi-Abolfazl"
+  },
+  "repository": "https://github.com/Esi-Abolfazl/Lydra",
+  "license": "MIT"
+}

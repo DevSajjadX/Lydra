@@ -2,7 +2,7 @@ import { fmtSpan, meterColor } from "../format";
 import type { LimitRow as Row, Split } from "../types";
 
 const isModelRow = (kind: string) => kind !== "five_hour" && kind !== "seven_day";
-/** usage-band's color by percent; a per-model row (Fable) keeps its own shade below 60% (owner, 2026-11-29). */
+/** Lydra Band's color by percent; a per-model row (Fable) keeps its own shade below 60% (owner, 2026-11-29). */
 const fillColor = (row: Row) => (isModelRow(row.kind) && row.pct < 60 ? "var(--sfab)" : meterColor(row.pct));
 export const pctClass = (row: Row) => row.alert ?? "";
 
