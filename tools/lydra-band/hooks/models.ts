@@ -36,7 +36,7 @@ import type { ModelRow, SpanPair, SpanUse, WindowUse } from '../types'
 //   5. "default" is the tag of a window with no account id: a stand-in, not an account. It is never the same account as
 //      a real id, so a row tagged one way against a query for the other counts as untagged.
 // shortcut: no pruning (about 100 bytes a message, 13 MB at 130k messages); prune rows older than a year when the ledger passes 100 MB.
-// shortcut: macOS stat (-f); the mod is built and tested on macOS only.
+// GNU stat (Linux) and macOS stat take different options: GNU reads -f as "file system", macOS refuses -c.
 
 // $1 projects dir, $2 state dir, $3 the awk program, $4 bytes to read this run (at least one file is always read).
 // Exit 3: another run holds the lock (a lock older than 10 minutes is a dead run's). Prints "more" when files are left.
@@ -53,7 +53,8 @@ if [ ! -f "$led" ]; then
   if [ -f "$sd/ledger" ]; then cp "$sd/ledger" "$tmp.seed" && mv "$tmp.seed" "$led" || exit 1; else : > "$led"; fi
 fi
 [ -f "$offs" ] || : > "$offs"
-find "$proj" -name '*.jsonl' -exec stat -f '%z %N' {} + 2>/dev/null | LC_ALL=C awk -v OFFS="$offs" -v BUDGET="$budget" '
+if stat -c %s / >/dev/null 2>&1; then statopt=-c statfmt='%s %n'; else statopt=-f statfmt='%z %N'; fi
+find "$proj" -name '*.jsonl' -exec stat "$statopt" "$statfmt" {} + 2>/dev/null | LC_ALL=C awk -v OFFS="$offs" -v BUDGET="$budget" '
 BEGIN { while ((getline l < OFFS) > 0) { i = index(l, "\t"); o[substr(l, 1, i - 1)] = substr(l, i + 1) + 0 } }
 { sz = $1 + 0; p = $0; sub(/^[0-9]+ /, "", p); off = (p in o) ? o[p] : 0; if (off > sz) off = 0
   if (sz > off) { if (got >= BUDGET) { more = 1; next } print sz "\t" off "\t" p; got += sz - off } }
@@ -296,7 +297,7 @@ END { for (key in I) { split(key, a, SUBSEP); print "U", a[1], PK[a[1], a[2]], P
 // the rotation waits while it holds one.
 export const PRUNE_LOG_SH = String.raw`f=$1 cut=$2 min=$3 col=$4
 [ -f "$f" ] || exit 0
-[ "$(stat -f %z "$f")" -gt "$min" ] || exit 0
+[ "$(stat -c %s "$f" 2>/dev/null || stat -f %z "$f")" -gt "$min" ] || exit 0
 if [ -f "$f.1" ]; then LC_ALL=C awk -v C="$cut" -v N="$col" '$N >= C { k = 1 } END { exit k }' "$f.1" && rm -f "$f.1"; fi
 ln "$f" "$f.1" 2>/dev/null && rm -f "$f"
 exit 0`

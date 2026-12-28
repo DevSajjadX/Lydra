@@ -63,18 +63,11 @@ describe('click', () => {
       await p.unmount()
     })
 
-    // Desktop: one strip per card row; the strip that gets the click is the row, the column is x.
+    // Desktop: an invisible Button over each card, and no Client that a busy desktop could fail to load.
     const band = await $.ui.mount({ plugin: 'lydra-band', surface: 'desktop', ...BAND } as never)
-    const strips = (await band.findAll({ type: 'Client' } as never)) as unknown as { key: string; props: { props: { boxes: { x: number; w: number; tone: string }[]; width: number } } }[]
-    expect(strips.length).toBe(2)
-    const top = strips.find(c => c.props.props.boxes.some(b => b.tone === 'ctx'))!
-    const { boxes, width } = top.props.props
-    const ctx = boxes.find(b => b.tone === 'ctx')!
-    const cols = 94
-    await band.resize({ columns: cols, rows: 1, in: top.key } as never)
-    const x = Math.floor(((ctx.x + ctx.w / 2) / width) * cols)
-    await band.pointer({ type: 'down', x, y: 0, button: 'left', in: top.key } as never)
-    await band.pointer({ type: 'up', x, y: 0, button: 'left', in: top.key } as never)
+    expect(await band.find({ type: 'Client' } as never)).toBeUndefined()
+    const buttons = (await band.findAll({ type: 'Button' } as never)) as unknown as { key: string }[]
+    await band.press({ key: buttons.find(x => x.key.endsWith('-ctx'))!.key } as never)
     expect(opened).toEqual(['lydra-band'])
     await band.unmount()
 

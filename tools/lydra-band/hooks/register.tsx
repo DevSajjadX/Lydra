@@ -2,7 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import type { Calibration, RateLimit, Stats } from '../types'
-import { FABLE, SHARE_CSS, bandSvg, bandText, bandWidth, fmtSpan, fmtTokens, fmtTurns, fmtUsd, meterColor, shareFill, slotPx } from './pills'
+import { FABLE, SHARE_CSS, bandSvg, bandText, bandWidth, fmtSpan, fmtTokens, fmtTurns, fmtUsd, GAP, meterColor, shareFill, slotPx } from './pills'
 import { NO_SCAN, SCAN_AWK, SCAN_SH, parseScan } from './scan'
 import { isCode, isTestCommand, testOutcome } from './testrun'
 import { PANEL_PAD, SLOT_UNDER, STRIP_PX, FRAME_USAGE, lookOf, panelSvg, parseFrameArgs, parseFrameFile, pickWithLabel } from './account'
@@ -12,6 +12,7 @@ import { APPEND_SH, BEAT_MS, BEAT_SLACK_S, LOG_KEEP_MS, LOG_PRUNE_BYTES, MODELS_
 import { calibrate } from './calibrate'
 import { PROMOS, costOf, stale as pricesStale } from './prices'
 import type { ModelLine } from './view'
+import { SECTION } from './cells'
 import { buildModels, buildView, isRateLimit, layouts, liveLimits, polledFresh, shareSentence, spanKinds, unpricedSentence, windowKey, windowLabel, windowSpec } from './view'
 
 type ClientEl = (p: { key: string; module: string; props: unknown; width: string; height?: string }) => never
@@ -19,9 +20,8 @@ type SvgEl = (p: { source: string; width?: number; height: number; alt: string }
 const PANE = 'lydra-band'
 // Surfaces that tore down one of this plugin's Clients: under load the desktop's module frame misses its
 // watchdogs (10s to load, 2s to draw) and takes every instance of the plugin with it. There the sites
-// draw without Clients until the next retry.
+// draw without Clients until the mod loads again: each retry could print the failure on the screen once more.
 const down = new Set<string>()
-const RETRY_MS = 30_000
 const EMPTY: Stats = { transcript: '', scan: NO_SCAN, turnCosts: [] }
 // Reading it in a render subscribes that draw, so a `set` redraws the band.
 const framesAtom = atom({ plugin: 'lydra-band', key: 'frames' } as const, { loaded: false, frames: {} as Frames })
@@ -469,6 +469,12 @@ async function rescan($: EngineInterface) {
 const refresh = ($: EngineInterface) => rescan($).catch(err => fail($, String(err).slice(0, 160)))
 
 const openDetails = ($: EngineInterface) => $.ui.open({ id: PANE, title: 'Usage details' })
+// A click on a card: its section alone is open, scrolled to the top of the pane.
+const openSection = async ($: EngineInterface, id: string) => {
+  await update($, stats, s => ({ ...EMPTY, ...s, focus: id, open: [id] }))
+  await openDetails($)
+  await $.ui.scroll({ to: { key: id }, in: PANE, block: 'start' }).catch(() => undefined)
+}
 // Nothing chosen yet: Context, the section most read, is the one drawn open.
 const toggleSection = ($: EngineInterface, id: string) =>
   update($, stats, x => {
@@ -484,14 +490,9 @@ const clock = (ms: number) => {
 
 export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
-    // First, so a failure below never stops it. A Client that fails again is dropped again.
+    // First, so a failure below never stops them.
     $.clock.every(POLL_MS, () => void Promise.all([pollLimits($), syncFrames($)]))
     $.clock.every(BEAT_MS, () => void beatIfActive($).catch(() => undefined))
-    $.clock.every(RETRY_MS, () => {
-      if (down.size === 0) return
-      down.clear()
-      $.ui.invalidate('ui.render')
-    })
     await syncFrames($)
     await $.command.register({ name: 'lydra-band', description: 'Open the usage details pane (limits, context, tokens, turns, tests)' })
     // The cost so far is the baseline the next turn's own cost is measured from.
@@ -622,7 +623,7 @@ export const register: Register = (on, options) => {
     return done
   }).catch(($, e, next) => next(e))
 
-  // A click on a card: open the details pane with that card's section first.
+  // The Clients' clicks: a pane header, a Models filter, a card on the terminal's band.
   on('ui.message', async ($, e, next) => {
     const toggle = (e.data as { toggle?: unknown } | null)?.toggle
     if (typeof toggle === 'string') {
@@ -637,10 +638,7 @@ export const register: Register = (on, options) => {
     }
     const open = (e.data as { open?: unknown } | null)?.open
     if (typeof open !== 'string') return next(e)
-    // The clicked card's section alone is open, scrolled to the top of the pane.
-    await update($, stats, s => ({ ...EMPTY, ...s, focus: open, open: [open] }))
-    await openDetails($)
-    await $.ui.scroll({ to: { key: open }, in: PANE, block: 'start' }).catch(() => undefined)
+    await openSection($, open)
     return {}
   }).catch(($, e, next) => next(e))
 
@@ -657,7 +655,7 @@ export const register: Register = (on, options) => {
     const v = buildView(await load($), await $.session.usage(), await $.clock.now())
     const alt = v.pills.map(p => p.title).join('. ')
     const table = $.ui.resolve(e)
-    const { Box, Text } = table
+    const { Box, Text, Button } = table
     const opts = options ?? {}
     const look = lookOf(await accountId($), opts, await loadFrames($))
     // The panel is drawn larger by the host's padding and pulled out by one cell (Space is cells, not px;
@@ -684,18 +682,33 @@ export const register: Register = (on, options) => {
       const panel = look.account ? panelSvg(look.account, side, svg) : undefined
       const whole = panel ?? svg
       const drawing = <Svg source={whole.source} width={whole.width} height={whole.height} alt={alt} />
-      if (!('Client' in table) || down.has(e.surface)) return drawing
-      // An Svg takes no clicks, so invisible strips lie over it, one per row of cards, each as tall as
-      // its share of the drawing (rows are evenly spaced, so the strip edges fall in the gaps).
-      const { Client } = table as unknown as { Client: ClientEl }
+      // VS Code and the mobile apps draw such a Button as its label, which is text over the cards.
+      if (e.surface !== 'desktop') return drawing
+      // An Svg takes no clicks, so an invisible Button lies over each card. Not a Client: under load the desktop
+      // misses a Client's load deadline and prints the reason over the cards until the next drawing.
       const tops = [...new Set(svg.boxes.map(b => b.y))].sort((a, b) => a - b)
-      const pct = (n: number, of: number) => `${Math.round((100 * n) / of)}%`
+      const share = (n: number, of: number) => Math.round((100 * n) / of)
+      const pct = (n: number, of: number) => `${share(n, of)}%`
+      const blank = (w: number, h: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"/>`
       const rows = tops.map(top => {
-        // A two-row card belongs to every strip it spans.
-        const row = JSON.parse(JSON.stringify({ boxes: svg.boxes.filter(b => b.y <= top && top < b.y + b.h), width: svg.width }))
+        // A two-row card belongs to every strip it spans. Two areas meet in the middle of the gap,
+        // which takes up the rounding to whole percents.
+        const cards = svg.boxes.filter(b => b.y <= top && top < b.y + b.h).sort((x, y) => x.x - y.x)
+        const tall = Math.floor(svg.height / tops.length)
         return (
-          <Box key={`row-${top}`} width="100%" height={`${100 / tops.length}%`}>
-            <Client key={`hit-${top}`} module="./hit.client.tsx" props={row} width="100%" height="100%" />
+          <Box key={`row-${top}`} width="100%" height={`${100 / tops.length}%`} flexDirection="row">
+            {cards.map((c, i) => {
+              const from = i === 0 ? 0 : c.x - GAP / 2
+              const w = Math.floor((cards[i + 1] ? cards[i + 1]!.x - GAP / 2 : svg.width) - from)
+              const label = v.pills.find(p => p.tone === c.tone)?.title ?? c.tone
+              return (
+                <Box key={`area-${c.tone}`} width={`${share(from + w, svg.width) - share(from, svg.width)}%`}>
+                  <Button key={`card-${top}-${c.tone}`} plain label={label} onPress={() => openSection($, SECTION[c.tone])}>
+                    <Box><Svg source={blank(w, tall)} width={w} height={tall} alt={label} /></Box>
+                  </Button>
+                </Box>
+              )
+            })}
           </Box>
         )
       })

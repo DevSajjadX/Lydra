@@ -18,7 +18,6 @@ describe('band', () => {
 
     const desk = await $.ui.mount({ plugin: 'lydra-band', surface: 'desktop', ...BAND } as never)
     expect(await desk.find({ type: 'Svg' } as never)).toBeDefined()
-    expect(await desk.find({ type: 'Client', key: 'hit-0' } as never)).toBeDefined()
     await desk.unmount()
 
     for (const surface of ['terminal'] as const) {
