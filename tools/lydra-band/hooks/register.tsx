@@ -494,8 +494,6 @@ export const register: Register = (on, options) => {
     })
     await syncFrames($)
     await $.command.register({ name: 'lydra-band', description: 'Open the usage details pane (limits, context, tokens, turns, tests)' })
-    // The name before 0.16.0, which people still type.
-    await $.command.register({ name: 'usage-band', description: 'Same as /lydra-band' })
     // The cost so far is the baseline the next turn's own cost is measured from.
     const usd = (await $.session.usage().catch(() => undefined))?.cost?.usd
     const kept = await readKeptLimits($)
@@ -533,7 +531,7 @@ export const register: Register = (on, options) => {
     return yield* next(e)
   })
 
-  on('command.run', { command: ['lydra-band', 'usage-band'] }, async ($, e) => {
+  on('command.run', { command: 'lydra-band' }, async ($, e) => {
     const [verb, ...rest] = e.args.trim().split(/\s+/)
     if (verb === '') {
       await openDetails($)

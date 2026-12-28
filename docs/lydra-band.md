@@ -1,6 +1,6 @@
 # Lydra Band
 
-Lydra Band replaces the band above the Claude Code prompt with small cards. It works in the desktop app and in the terminal. To install it, see the [README](../README.md#lydra-band-and-lydra-review).
+Lydra Band replaces the band above the Claude Code prompt with small cards. It works in the desktop app and in the terminal. To install it, see the [README](../README.md#lydra-band-and-retro).
 
 ## The cards
 
@@ -17,7 +17,7 @@ The limits come from your account every minute, so use in other sessions and on 
 
 ## The details pane
 
-Click a card, or type `/lydra-band`. The old `/usage-band` works too. The pane adds what the band has no room for:
+Click a card, or type `/lydra-band`. The pane adds what the band has no room for:
 
 - what fills the context, and where auto-compact starts
 - weekly limits for a single model, such as Fable
