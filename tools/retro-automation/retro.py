@@ -1345,10 +1345,6 @@ def corpus_scan(cfg=None, by=None):
     return files, same
 
 
-def corpus_files():
-    return corpus_scan()[0]
-
-
 def good_claim_entry(e):
     if not (isinstance(e, dict) and e.get("v") == CLAIMS_FORMAT and isinstance(e.get("sha1"), str) and isinstance(e.get("claims"), list)):
         return False
