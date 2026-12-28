@@ -21,7 +21,7 @@ function setup(
       syncActive
       loginAvailable={over.loginAvailable ?? true}
       onChange={onChange as never}
-      onAccounts={() => {}}
+      tools={null} onAccounts={() => {}}
       onAgents={() => {}}
       tell={() => {}}
       untell={() => {}}
@@ -48,7 +48,7 @@ describe("Settings", () => {
     setup();
     expect(screen.getByRole("switch", { name: "Show in Dock" })).toBeChecked();
     expect(screen.getByRole("switch", { name: "Open at login" })).toBeChecked();
-    expect(screen.getByRole("switch", { name: "Install updates automatically" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Install Lydra updates automatically" })).toBeChecked();
     expect(screen.getByRole("combobox", { name: "Sync every" })).toHaveValue("120");
   });
 
@@ -61,7 +61,7 @@ describe("Settings", () => {
   it.each([
     ["Show in Dock", { showInDock: false }],
     ["Open at login", { openAtLogin: false }],
-    ["Install updates automatically", { autoUpdate: false }],
+    ["Install Lydra updates automatically", { autoUpdate: false }],
   ])("turning %s off saves just that field", async (name, patch) => {
     const onChange = setup();
     fireEvent.click(screen.getByRole("switch", { name }));
@@ -75,7 +75,7 @@ describe("Settings", () => {
   });
 
   it("offers an interval the file holds even when it is not in the list", () => {
-    render(<Settings settings={{ ...SAVED, syncIntervalSecs: 45 }} os="macos" syncEnabled syncActive loginAvailable onChange={vi.fn()} onAccounts={vi.fn()} onAgents={vi.fn()} tell={vi.fn()} untell={vi.fn()} updater={IDLE} />);
+    render(<Settings settings={{ ...SAVED, syncIntervalSecs: 45 }} os="macos" syncEnabled syncActive loginAvailable onChange={vi.fn()} tools={null} onAccounts={vi.fn()} onAgents={vi.fn()} tell={vi.fn()} untell={vi.fn()} updater={IDLE} />);
     expect(screen.getByRole("combobox", { name: "Sync every" })).toHaveValue("45");
   });
 

@@ -1,7 +1,7 @@
 // The window frame: the places, the sidebar that lists them, and the toolbar menu that replaces it below 900 px.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { badgeText } from "../hub";
-import { MAC } from "../system";
+import { MAC, WINDOWS } from "../system";
 import Menu from "./Menu";
 import { useRoving } from "./useRoving";
 import {
@@ -21,8 +21,8 @@ const ALL: [Exclude<Place, "settings">, string, () => ReactNode][] = [
   ["machines", "Machines", MachinesIcon],
   ["review", "Retro", ReviewIcon],
 ];
-// Lydra finds live Claude Code sessions, and runs Retro, on macOS only.
-export const PLACES = MAC ? ALL : ALL.filter(([id]) => id !== "sessions" && id !== "review");
+// Lydra finds live Claude Code sessions on macOS only, and runs Retro on macOS and Linux.
+export const PLACES = ALL.filter(([id]) => (MAC || id !== "sessions") && (!WINDOWS || id !== "review"));
 export const placeLabel = (p: Place) => PLACES.find(([id]) => id === p)?.[1] ?? "Settings";
 
 export interface Marks {

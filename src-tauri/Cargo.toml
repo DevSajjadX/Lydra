@@ -1,6 +1,6 @@
 [package]
 name = "lydra"
-version = "0.7.0"
+version = "0.8.0"
 description = "Lydra: multi-account sync for Claude"
 authors = ["Lydra contributors"]
 edition = "2021"
@@ -41,11 +41,21 @@ resvg = { version = "0.51.0", default-features = false }
 tauri-plugin-single-instance = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-libc = "0.2"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 objc2-service-management = { version = "0.3", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSRunningApplication"] }
+
+# The download of the built-in tools (`tools/fetch.rs`).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+base64 = "0.23"
+flate2 = "1"
+minisign-verify = "0.3"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+semver = { version = "1", features = ["serde"] }
+sha2 = "0.11"
+tar = "0.4"
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6"
@@ -53,6 +63,3 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Wind
 
 [dev-dependencies]
 tempfile = "3"
-
-[target.'cfg(unix)'.dev-dependencies]
-libc = "0.2"

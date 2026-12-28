@@ -111,6 +111,9 @@ pub fn start(hub: &Arc<Hub>, job: Job, manual: bool) -> bool {
 /// every ~3 min shows only its newest 500 runs; raise the cap if that matters.
 fn record_run(s: &mut RunState, at: &str, exit: &str, manual: bool) {
     s.recent.push(RunRecord { at: at.into(), exit: exit.into(), manual });
+    if exit == "0" {
+        s.last_ok_at = Some(at.into());
+    }
     let cutoff = (chrono::Utc::now() - chrono::Duration::hours(24)).format("%Y-%m-%dT%H:%M:%SZ").to_string();
     s.recent.retain(|r| r.at >= cutoff);
     let extra = s.recent.len().saturating_sub(500);

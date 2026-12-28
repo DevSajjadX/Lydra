@@ -31,6 +31,10 @@ pub struct Settings {
     pub log_time_format: String,
     /// Which tray icon to draw, one of `tray_icon::STYLES`.
     pub tray_icon: String,
+    /// The user answered the first-launch step for the built-in tools. Until then Lydra installs and updates none.
+    pub tools_accepted: bool,
+    /// Built-in tools the user turned on whose install is not finished. Never the on or off state (`tools/delivery.rs`).
+    pub tools_wanted: Vec<String>,
 }
 
 pub const LOG_TIME_FORMATS: [&str; 3] = ["day", "iso", "time"];
@@ -49,6 +53,8 @@ impl Default for Settings {
             adopted_labels: vec![],
             log_time_format: "day".into(),
             tray_icon: crate::tray_icon::STYLES[0].0.into(),
+            tools_accepted: false,
+            tools_wanted: vec![],
         }
     }
 }

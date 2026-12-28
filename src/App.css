@@ -71,6 +71,10 @@ button, input, select { font: inherit; color: inherit; }
 .back > svg { flex: none; }
 .page-title { margin: 0; font-size: var(--fs-body); font-weight: 650; overflow-wrap: anywhere; }
 h1:focus-visible { border-radius: 4px; }
+/* As high as the two rows that replace it. */
+.tools-reading { min-height: 11em; }
+/* The first thing a new user sees: a ring around a title reads as a button. */
+h1.first:focus-visible { outline: none; }
 .bar h1:has(.title-btn) { flex: 0 1 auto; margin-left: -6px; }
 .title-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: max(28px, 1.3em); padding: 0 6px; border: 0; border-radius: var(--btn-radius); background: transparent; font: inherit; cursor: pointer; }
 .title-btn > svg { flex: none; }
@@ -102,7 +106,12 @@ input:not([type="checkbox"], [type="radio"], [role="switch"]), textarea, select 
   height: max(26px, 1.6em + 4px); padding: 0 8px; background: var(--btn-bg); border: 1px solid var(--ctl-edge); border-radius: var(--btn-radius);
 }
 textarea { height: auto; padding: 4px 8px; }
-select { height: max-content; min-height: 26px; padding: 0 4px; }
+/* Drawn here: macOS draws its own select 22px high whatever the height says, beside buttons of 27px. */
+select {
+  appearance: none; height: max-content; min-height: 27px; padding: 0 24px 0 8px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 7px center;
+}
 :is(input, select, textarea):disabled { opacity: 0.5; }
 :is(input, textarea)[aria-invalid="true"] { border-color: var(--att); }
 input[role="switch"] {
@@ -497,6 +506,10 @@ button.fact { cursor: pointer; }
 .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s3); min-height: 44px; }
 .row .text { display: flex; flex: 1 1 180px; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .row > .result { flex-basis: 100%; }
+.tool-lines { display: flex; flex-direction: column; gap: var(--s1); }
+.tool-note { font-size: var(--fs-small); }
+.row.tool-retro > .nav { padding-inline: 0; }
+.row.tool-retro > .nav { flex: 1 1 240px; }
 .row > .acts { margin-left: auto; }
 .settings .box > .result { padding-top: 0; border-top: 0; }
 .setup-shown > .result { margin-top: var(--s1); }

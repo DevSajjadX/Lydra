@@ -94,7 +94,7 @@ pub async fn find(ctx: &Ctx, jobs: &[Value]) -> Result<Option<Older>, String> {
             folders.extend(cmd.iter().find_map(|a| folder_of(a)));
         }
     }
-    old.loaded = launchctl(ctx, &["print", &target(&format!("/{LABEL}"))]).await?.0;
+    old.loaded = cfg!(target_os = "macos") && launchctl(ctx, &["print", &target(&format!("/{LABEL}"))]).await?.0;
     let plist = plist(ctx);
     if plist.try_exists().map_err(|_| UNSURE)? {
         // A plist that is not loaded still starts at the next login, unless it is disabled.
@@ -122,7 +122,7 @@ pub async fn find(ctx: &Ctx, jobs: &[Value]) -> Result<Option<Older>, String> {
     old.folder = folders.into_iter().next();
     // A development build reads and changes scratch folders only.
     if let (Some(home), Some(folder)) = (&ctx.forbidden, &old.folder) {
-        if !super::mac::outside(folder, home) {
+        if !super::place::outside(folder, home) {
             return Err("A development build leaves an install in your home folder alone.".into());
         }
     }
@@ -265,12 +265,12 @@ async fn retire<H: Hub>(ctx: &Ctx, hub: &H, old: &Older) -> Result<(), String> {
     clean(ctx, old.folder.as_ref().ok_or("Lydra can't find the old automation's folder.")?).await
 }
 
-pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>, version: &str) -> Result<(), String> {
+pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>) -> Result<(), String> {
     let list = || async { review::jobs(hub).await.map_err(|e| hub_msg(&e)) };
     let jobs = list().await?;
     let job = review::ours(ctx, &jobs)?;
     let was_enabled = job.is_some_and(|j| j["job"]["state"] == "enabled");
-    let old = find(ctx, &jobs).await?.ok_or("There is no older Retro on this Mac.")?;
+    let old = find(ctx, &jobs).await?.ok_or("There is no older Retro on this computer.")?;
     let folder = old.folder.clone().ok_or("Lydra can't find the old automation's folder.")?;
     let running = |jobs: &[Value]| jobs.iter().any(|e| e["running"] == true && old.jobs.iter().any(|n| e["job"]["name"] == n.as_str()));
     let state = folder.join("state");
@@ -293,7 +293,7 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>, version: &st
     let mut disabled: Vec<&str> = vec![];
     let mut copied = None;
     let plugin_was_on = match claude {
-        Some(c) => plugin::installed(c).await?.is_some_and(|p| p.enabled),
+        Some(c) => plugin::installed(c, plugin::RETRO).await?.is_some_and(|p| p.enabled),
         None => false,
     };
     let done = async {
@@ -316,7 +316,7 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>, version: &st
         // ChatGPT only with its command here, as `older.chatgpt` of the view tells the window before the click.
         let chatgpt = codex_cli::link(ctx).is_some();
         review::set(ctx, &json!({ "claude": { "on": true }, "chatgpt": { "on": chatgpt }, "limits": old_limits(&folder) })).await?;
-        review::turn_on(ctx, hub, claude, version, job, None).await
+        review::turn_on(ctx, hub, claude, job, None).await
     }
     .await;
     if let Err(e) = done {
@@ -407,12 +407,14 @@ mod tests {
             launchctl: "/usr/bin/false".into(),
             system_claude: false,
             forbidden: None,
+            source: super::super::fetch::Source { base: String::new(), key: String::new() },
+            app: semver::Version::new(1, 0, 0),
             log: Box::new(|_| {}),
         };
         let script = old.join("retro.py").display().to_string();
         let stand = Stand { jobs: Mutex::new(vec![json!({ "job": { "name": "retro-automation", "state": "enabled", "cmd": [script] }, "running": false })]) };
 
-        let result = tauri::async_runtime::block_on(run(&ctx, &stand, Some(&claude), "1.0.0"));
+        let result = tauri::async_runtime::block_on(run(&ctx, &stand, Some(&claude)));
 
         assert!(result.is_err());
         assert!(std::fs::read_to_string(root.join("calls")).unwrap().contains("plugin install"), "the failure came after the plugin");
@@ -426,7 +428,7 @@ mod tests {
 
         // Data that moved once is never replaced by the old copy again: only the old job stops.
         std::fs::write(tools.join("retro-data").join(TAKEN), old.to_str().unwrap()).unwrap();
-        let _ = tauri::async_runtime::block_on(run(&ctx, &stand, Some(&claude), "1.0.0"));
+        let _ = tauri::async_runtime::block_on(run(&ctx, &stand, Some(&claude)));
         assert_eq!(stand.jobs.lock().unwrap()[0]["job"]["state"], "disabled");
         assert_eq!(std::fs::read_to_string(tools.join("retro-data/state/mine")).unwrap(), "mine");
         assert!(!tools.join("retro-data/state/retro-inbox.md").exists());

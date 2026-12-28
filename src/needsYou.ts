@@ -2,8 +2,10 @@
 import { BRANDS, brandsOn, troubles, WHO } from "./components/reviewText";
 import { setupTitle } from "./components/setupText";
 import { claimText, lastRunText, hostKey, hostLabel, newerApi } from "./hub";
+import { thisComputer } from "./system";
 import { shownName } from "./format";
 import { errorText } from "./components/ChannelParts";
+import { sameFailure, type DismissedJobs } from "./useDismissedJobs";
 import type { ChannelResult, ChannelSummary, HubJob, MachinesView, ReviewView, SetupView, StatusPayload } from "./types";
 
 export type ItemPlace = "accounts" | "jobs" | "channels" | "machines" | "review" | "settings";
@@ -47,9 +49,10 @@ export function needsYou(s: {
   channels: Record<string, ChannelSummary[]>;
   review?: ReviewView | null;
   setup?: SetupView | null;
+  dismissed?: DismissedJobs;
   now?: Date;
 }): NeedsItem[] {
-  const { status, view, jobs, channels, review, setup, now } = s;
+  const { status, view, jobs, channels, review, setup, dismissed, now } = s;
   const out: NeedsItem[] = [];
   const add = (type: ItemType, place: ItemPlace, host: string | null, name: string, text: string, head = text) =>
     out.push({ id: `${type}/${hostKey(host)}/${name}`, type, place, host, name, text, head });
@@ -89,7 +92,7 @@ export function needsYou(s: {
       reviewFailed = true;
       if (t?.signedOut) {
         add("review", "review", null, by, `Retro: ${name} is signed out`);
-        out[out.length - 1].body = `The ${command} command on this Mac is signed out. ${WHO[by].signIn}`;
+        out[out.length - 1].body = `The ${command} command on ${thisComputer} is signed out. ${WHO[by].signIn}`;
       }
       else if (t) {
         add("review", "review", null, by, `Retro: ${t.problem}`, `Retro can't review ${name} sessions`);
@@ -99,7 +102,8 @@ export function needsYou(s: {
     }
   }
 
-  const failed = allJobs.filter((x) => x.j.job.state === "enabled" && lastRunText(x.j, now)?.failed && !(reviewFailed && x.host === null && x.j.job.name === "retro"));
+  const failed = allJobs.filter((x) => x.j.job.state === "enabled" && lastRunText(x.j, now)?.failed && !(reviewFailed && x.host === null && x.j.job.name === "retro")
+    && !sameFailure(x.j, dismissed?.[`job/${hostKey(x.host)}/${x.j.job.name}`]));
   for (const { host, j } of newestFirst(failed, (x) => x.j.run.lastRunAt ?? "")) {
     // A rerun sets `lastRunAt` at its start and `lastExit` only at its end, so the pair is not one run.
     const last = j.running ? "is running again" : lastRunText(j, now)!.text.replace(/^Last run failed/, "failed").replace(/^./, (c) => c.toLowerCase());

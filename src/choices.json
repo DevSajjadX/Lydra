@@ -43,8 +43,8 @@
       "help": "Off keeps Lydra in the menu bar only."
     },
     "autoUpdate": {
-      "label": "Install updates automatically",
-      "help": "Updates download in the background."
+      "label": "Install Lydra updates automatically",
+      "help": "Updates download in the background. Lydra Band and Retro always update by themselves."
     },
     "trayIcon": {
       "mac": "Menu bar icon",

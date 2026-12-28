@@ -1,7 +1,9 @@
 // The Retro place: four tabs of rows beside their details, and one screen for each state without them.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as api from "../api";
-import type { Keyed, ReviewAnswered, ReviewBox, ReviewData, Reviewer, ReviewPreviews, ReviewView } from "../types";
+import { MAC, thisComputer, ThisComputer } from "../system";
+import type { ToolsOp, Keyed, ReviewAnswered, ReviewBox, ReviewData, Reviewer, ReviewPreviews, ReviewView } from "../types";
+import type { Tools } from "../useTools";
 import { isDirty } from "./Discard";
 import { ChevronRightIcon } from "./icons";
 import { Answered, outcomeText, Proposal } from "./ReviewProposals";
@@ -97,6 +99,7 @@ interface Props extends ReviewActions {
   /** The title above the details, below 900 px. */
   head: ReactNode;
   foot: ReactNode;
+  tools: Tools;
   /** The hub's own callout, with the button that turns it on. */
   hubCallout: ReactNode;
   onMachine: () => void;
@@ -105,7 +108,7 @@ interface Props extends ReviewActions {
 }
 
 export default function Review(p: Props) {
-  const { view, error, tab, onTab, selected, narrow, setSelected, refresh, say } = p;
+  const { tools, view, error, tab, onTab, selected, narrow, setSelected, refresh, say } = p;
   const actions = { refresh, say };
   const move = useAct(actions);
   const roving = useRoving<HTMLDivElement>();
@@ -165,20 +168,41 @@ export default function Review(p: Props) {
   if (!view) {
     return error ? <Failed retry={() => void refresh()}>Could not read Retro: {error}</Failed> : <Loading label="Loading Retro" />;
   }
-  if (view.state === "new") return <FirstTime key={String(!data || data.noSettings)} view={view} onAgents={p.onAgents} {...actions} />;
+  // "new" while an install runs is only the moment before Lydra enables it.
+  const fresh = view.state === "new" || (view.state === "missing" && !view.older);
+  const queued = fresh ? tools.view?.retro : null;
+  if (fresh && !tools.view && !tools.error) return <Loading label="Loading Retro" />;
+  if (queued?.wanted) {
+    const again = async (op: ToolsOp) => {
+      await api.tools(op).catch(() => {});
+      await Promise.all([tools.refresh(), refresh()]);
+    };
+    return (
+      <Empty title={queued.working || !queued.problem ? "Retro is being installed" : "Retro waits to be installed"}>
+        <p className="dim" role="status">{queued.working || !queued.problem ? "Lydra downloads it once. This page opens when it is ready." : `${queued.problem} Lydra also tries again by itself.`}</p>
+        <div className="acts">
+          {!queued.working && queued.problem && <button type="button" className="btn" onClick={() => void again({ op: "update", tool: "retro" })}>Try again</button>}
+          <button type="button" className="btn" onClick={() => void again({ op: "set", tool: "retro", on: false })}>Don't install Retro</button>
+        </div>
+      </Empty>
+    );
+  }
+  if (fresh) return <FirstTime key={String(!data || data.noSettings)} view={view} onAgents={p.onAgents} {...actions} />;
   if (!data) {
     const retry = <button type="button" className="btn" onClick={() => void refresh()}>Try again</button>;
     const [title, text, act]: [string, string, ReactNode] =
-      view.state === "needsHub" ? ["Retro needs the background hub.", "The hub runs the reviews.", <button key="m" type="button" className="btn" onClick={p.onMachine}>Open This Mac</button>]
-        : view.state === "needsClaude" ? ["Retro needs the claude or the codex command on this Mac.", "Install Claude Code or Codex, then try again.", retry]
-        : view.state === "missing" ? ["Retro isn't on this Mac yet.", "This version of Lydra can't download it. An update of Lydra will add that.", null]
-        : view.state === "unsupported" ? ["Retro works on macOS only.", "", null]
-        : view.state === "older" && !view.problem ? ["An older Retro runs on this Mac.", "Lydra can't find its folder, so it can't move it here. Turn the old one off, then try again.", retry]
+      view.state === "needsHub" ? ["Retro needs the background hub.", "The hub runs the reviews.", <button key="m" type="button" className="btn" onClick={p.onMachine}>Open {MAC ? ThisComputer : thisComputer}</button>]
+        : view.state === "needsClaude" ? [`Retro needs the claude or the codex command on ${thisComputer}.`, "Install Claude Code or Codex, then try again.", retry]
+        : view.state === "missing" ? [`An older Retro runs on ${thisComputer}.`, "Download Lydra's Retro first. Then you see what would move. The old one stays as it is until you move it.",
+          <button key="d" type="button" className="btn primary" aria-disabled={!!move.busy || undefined} data-busy={!!move.busy || undefined} onClick={() => { if (!move.busy) void move.run({ op: "download" }, "Retro downloaded."); }}>{move.busy ? "Downloading…" : "Download Retro"}</button>]
+        : view.state === "unsupported" ? ["Retro works on macOS and Linux. Windows comes later.", "", null]
+        : view.state === "older" && !view.problem ? [`An older Retro runs on ${thisComputer}.`, "Lydra can't find its folder, so it can't move it here. Turn the old one off, then try again.", retry]
         : ["Retro could not be read.", "", retry];
     return (
       <>
         {view.state === "needsHub" && p.hubCallout}
         {error && <Failed retry={() => void refresh()}>{error}</Failed>}
+        {move.error && <p className="error" role="alert">{move.error}</p>}
         <Empty title={title}>
           {(view.problem || text) && <p className="dim">{view.problem || text}</p>}
           {act}
@@ -306,7 +330,7 @@ export default function Review(p: Props) {
             <p className="dim small review-note">Retro is disabled, so no review runs. <button type="button" className="show-in" onClick={() => onTab("setup", "status")}>Open Status<ChevronRightIcon /></button></p>
           )}
           {tab !== "setup" && stuck.map((x) => x.signedOut ? (
-            <p key={x.by} className="hot-text small review-note">{WHO[x.by].name} is signed out on this Mac. <button type="button" className="show-in" onClick={() => onTab("setup", "status")}>See how to sign in<ChevronRightIcon /></button></p>
+            <p key={x.by} className="hot-text small review-note">{WHO[x.by].name} is signed out on {thisComputer}. <button type="button" className="show-in" onClick={() => onTab("setup", "status")}>See how to sign in<ChevronRightIcon /></button></p>
           ) : (
             <p key={x.by} className="hot-text small review-note">{x.problem} <button type="button" className="show-in" onClick={() => onTab("setup", x.by)}>Open {WHO[x.by].name} sessions<ChevronRightIcon /></button></p>
           ))}

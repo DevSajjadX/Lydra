@@ -130,6 +130,8 @@ pub struct RunState {
     pub last_run_at: Option<String>,
     /// `0`, `1`, ..., `signal:N`, `timeout`, `stopped`, `interrupted` or `spawn:<kind>`.
     pub last_exit: Option<String>,
+    /// Start of the last run that worked. `recent` forgets it after a day.
+    pub last_ok_at: Option<String>,
     pub next_run_at: Option<String>,
     /// Set when lydrad shut down while the run was going; cleared by the next run.
     pub interrupted: bool,

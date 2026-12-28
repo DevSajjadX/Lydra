@@ -35,7 +35,7 @@ pnpm test:rust                 # backend only: cargo test
 Lydra never reads, copies, stores or sends Claude tokens or cookies.
 
 - It asks for no Claude sign-in.
-- Its only network calls go to the update check, the user's channels and the user's own hosts.
+- Its only network calls go to the updates (the app's release and the `tools` release of this repo), the user's channels and the user's own hosts.
 - Hub secrets live only in `secrets.json`, `clients/hosts.json`, `owner.token`, `agent.token` and `agents/<slug>.token` (all mode 600; on Windows the profile folder protects them), and never reach a log (ADR 0002).
 - Never add code that breaks this rule.
 

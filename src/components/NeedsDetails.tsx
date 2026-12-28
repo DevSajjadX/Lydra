@@ -41,12 +41,13 @@ export interface DetailProps {
   /** Goes to the item in its place. */
   onShow: () => void;
   onMachines: () => void;
+  onDismissJob: (j: HubJob) => void;
   onDecide: (kind: DecisionKind, run: () => Promise<unknown>) => void;
   /** This item took the place of one just decided (`Pane`). */
   arming?: boolean;
 }
 
-export type DecisionKind = "approve" | "approveChange" | "dismiss" | "run" | "stop" | "enable" | "disable" | "remove" | "start" | "sync" | "approveSetup" | "dismissSetup";
+export type DecisionKind = "approve" | "approveChange" | "dismiss" | "run" | "stop" | "enable" | "disable" | "remove" | "start" | "sync" | "approveSetup" | "dismissSetup" | "dismissJob";
 export interface Decision {
   kind: DecisionKind;
   state: "busy" | "done" | "failed";
@@ -273,14 +274,21 @@ function Setup({ item, onShow, setup, ask, dec, arming, onDecide }: DetailProps 
   );
 }
 
-function FailedJob({ item, d, m, j, fmt, act, dec, arming, onShow }: JobProps) {
+function FailedJob({ item, d, m, j, fmt, act, dec, arming, onShow, onDismissJob }: JobProps) {
   return (
-    <Pane arm={j.run.lastRunAt ?? ""} arming={arming} note={noteOf(dec?.error)} action={act && primary(act.pin, act.run, false, act.busy)}>
+    <Pane arm={j.run.lastRunAt ?? ""} arming={arming} note={noteOf(dec?.error)}
+      action={(
+        <>
+          <button type="button" className="btn aside" aria-disabled={j.running || act?.busy || undefined} onClick={() => { if (!j.running && !act?.busy) onDismissJob(j); }}>Dismiss</button>
+          {act && primary(act.pin, act.run, false, act.busy)}
+        </>
+      )}>
       <div className="details">
         {m.state === "mismatch" && <p className="warn-text">{blockOf(m)!.text}</p>}
         <p className={j.running ? "" : "hot-text"}>{j.running ? `Running since ${timeText(j.run.lastRunAt)}` : lastRunText(j)?.text.replace(/^Last run failed/, "Failed")}{m.name && ` on ${m.name}`}</p>
         <Command text={cmdText(j.job.cmd)} />
         <RunOutput key={j.run.lastRunAt} d={d} m={m} j={j} fmt={fmt} />
+        <p className="dim">Know about it already? Dismiss hides it here until the job works again or fails in another way.</p>
         <ShowIn item={item} onShow={onShow} />
       </div>
     </Pane>

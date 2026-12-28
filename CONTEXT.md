@@ -82,6 +82,10 @@ _Avoid_: draft, queued job, proposed job
 A launchd label the Mac viewer lists and controls read-only. Lydra never writes, loads or removes its plist.
 _Avoid_: external job, watched job
 
+**Built-in tool**:
+Lydra Band or Retro: a tool Lydra downloads, installs and keeps up to date, apart from the app's own version.
+_Avoid_: plugin (for the product), add-on, extension
+
 **Agent token**:
 A token one agent app uses, named for that app. It can notify, read, add pending jobs and propose changes, but cannot approve, enable or configure. The owner issues and revokes each one.
 _Avoid_: API key, client token

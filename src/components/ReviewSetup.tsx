@@ -1,6 +1,7 @@
 // The Setup tab's details, and the first-time screen.
 import { useEffect, useId, useState } from "react";
 import * as api from "../api";
+import { thisComputer } from "../system";
 import type { ReviewBrand, ReviewConfig, ReviewFolders, ReviewLimits, ReviewModels, ReviewPatch, Reviewer, ReviewRun, ReviewView } from "../types";
 import { useDirty } from "./Discard";
 import { Fact, PlaceLink } from "./Facts";
@@ -41,14 +42,14 @@ function notes(config: ReviewConfig, first: boolean) {
       : `Once a day, ${one.name} reads the ${one.name} sessions you left more than 3 hours ago. A weekly and a monthly review look for repeats and conflicts.`],
     ["Who sees your sessions", promise(on)],
     ["What it reads", `Your messages, and the end of the agent's reply before each one. Also your rule files, agent files, skills and notes. ${both
-      ? "Claude sessions go to Claude through the claude command on this Mac, ChatGPT sessions to ChatGPT through the codex command."
-      : `This text goes to ${one.name} through the ${one.command} command on this Mac.`}`],
+      ? `Claude sessions go to Claude through the claude command on ${thisComputer}, ChatGPT sessions to ChatGPT through the codex command.`
+      : `This text goes to ${one.name} through the ${one.command} command on ${thisComputer}.`}`],
     ["What it costs", `${both
       ? on.map((by) => `${WHO[by].name} calls use ${WHO[by].plan}, with ${modelName(by, config[by].model)}.`).join(" ")
       : `Each call uses ${one.plan}, with ${modelName(on[0] ?? "claude", config[on[0] ?? "claude"].model)}.`} Usually about ${Math.min(90, config.limits.dailyCalls * 30)} daily calls a month${both ? " for each" : ""}, plus about 6 weekly and monthly ones. You set the most ${both ? "each" : "it"} may use, 15 calls in a daily review at first.${first ? " You can choose another model in Setup." : ""}`],
     ["When it finds more than your limit", `You see the highest level first, 3 a day at first. The rest is saved and comes up again in the next review${both ? " by Claude or ChatGPT, whichever found it" : ""}. Sessions it did not reach wait too, oldest first.${both ? ` Each limit counts for Claude and for ChatGPT: with ${dailyProposals} daily proposals, you can get ${dailyProposals} from each.` : ""}`],
     ["What it never does", "A review never changes your files. Lydra never reads your Claude or ChatGPT tokens. If you disable it, it stays disabled."],
-    ["What stays on this Mac", "Proposals, answers and the log stay in a private folder. They can hold text from your sessions."],
+    [`What stays on ${thisComputer}`, "Proposals, answers and the log stay in a private folder. They can hold text from your sessions."],
     ["When you disable it", "No review runs and new Claude sessions stay quiet. Your proposals, answers and setup stay, and you can enable it again at any time."],
     ["What it can miss", `${claude ? "Claude deletes old sessions, after 30 days by default. " : ""}Sessions with fewer than 3 messages from you are skipped.`],
   ];
@@ -155,7 +156,7 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
           : <Btn key="disable" busy={act.busy === "disable"} onClick={() => void act.run({ op: "disable" }, "Retro disabled.")}>Disable Retro</Btn>}>
         <div className="details">
           {troubles(view).map((x) => x.signedOut
-            ? <Callout key={x.by} hot acts={<Btn onClick={() => void actions.refresh()}>Try again</Btn>}>{WHO[x.by].name} reviews can't run: the {WHO[x.by].command} command on this Mac is signed out. {WHO[x.by].signIn} Lydra never sees your sign-in.</Callout>
+            ? <Callout key={x.by} hot acts={<Btn onClick={() => void actions.refresh()}>Try again</Btn>}>{WHO[x.by].name} reviews can't run: the {WHO[x.by].command} command on {thisComputer} is signed out. {WHO[x.by].signIn} Lydra never sees your sign-in.</Callout>
             : <Callout key={x.by} hot acts={<Btn onClick={() => onBrand(x.by)}>Open {WHO[x.by].name} sessions</Btn>}>{x.problem}</Callout>)}
           {!older && view.older && view.problem ? (
             <>
@@ -165,7 +166,7 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
           ) : view.problem && <p className="warn-text">{view.problem}</p>}
           {older ? (
             <>
-              <Callout acts={<Btn busy={onMove.busy} onClick={onMove.run}>{onMove.busy ? "Moving…" : "Move it to Lydra"}</Btn>}>An older Retro runs on this Mac. Move it here to handle it in Lydra. Your proposals, answers, folders and history come along, and its old schedule and notice go away. {view.older?.chatgpt
+              <Callout acts={<Btn busy={onMove.busy} onClick={onMove.run}>{onMove.busy ? "Moving…" : "Move it to Lydra"}</Btn>}>An older Retro runs on {thisComputer}. Move it here to handle it in Lydra. Your proposals, answers, folders and history come along, and its old schedule and notice go away. {view.older?.chatgpt
                 ? `ChatGPT sessions are reviewed too, on your ChatGPT plan. You can turn that off in Setup. ${PROMISE}`
                 : "Only your Claude sessions are reviewed, because the codex command was not found."}</Callout>
               {onMove.error && <p className="hot-text" role="alert">{onMove.error}</p>}
@@ -254,7 +255,7 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
             ))}
           </>
         )}
-        {row === "about" && <><About config={shown} only={lost ? ["What it does", "What it never does", "What stays on this Mac", "When you disable it"] : undefined} /><SetupWithAgent onAgents={onAgents} /></>}
+        {row === "about" && <><About config={shown} only={lost ? ["What it does", "What it never does", `What stays on ${thisComputer}`, "When you disable it"] : undefined} /><SetupWithAgent onAgents={onAgents} /></>}
       </div>
     </Pane>
   );
@@ -340,13 +341,14 @@ export function FirstTime({ view, onAgents, ...actions }: ReviewActions & { view
       action={(
         <Btn kind="primary" busy={act.busy === "enable"} off={!lists || !on.length || !!badCalls || !!badProposals || typed}
           onClick={() => void act.run({ op: "enable", patch: { claude: { on: isOn("claude") }, chatgpt: { on: isOn("chatgpt") }, limits: { dailyCalls: Number(calls), dailyProposals: Number(proposals) }, folders: { workRoots: folders } } }, "Retro enabled.")}>
-          Enable Retro
+          {view.state !== "missing" ? "Enable Retro" : act.busy === "enable" ? "Downloading…" : "Download and enable"}
         </Btn>
       )}>
       <div className="column">
         <div className="details">
           <p>Retro looks back at your sessions and learns from them. It finds what you had to correct or repeat, and suggests changes to your rules, skills and notes. The name is short for retrospect.</p>
           <p>It starts with the last 7 days, then reads each day's new sessions. Nothing runs until you enable it.</p>
+          {view.state === "missing" && <p>Lydra downloads it first, about 25 MB.</p>}
           {view.problem && <p className="warn-text">{view.problem}</p>}
           <About config={shown} first only={["How it works"]} />
           <Section title="Sessions to review">

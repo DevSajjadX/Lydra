@@ -141,6 +141,8 @@ pub fn run() {
                 start_hub();
             }
             setup::watch_hub(handle.clone());
+            #[cfg(unix)]
+            tools::watch(handle.clone());
             scheduler::spawn(handle);
             Ok(())
         })
@@ -172,6 +174,7 @@ pub fn run() {
             commands::open_login_items,
             hub_view::hub,
             tools::review,
+            tools::tools,
             setup::setup_view,
             setup::setup_act,
         ])

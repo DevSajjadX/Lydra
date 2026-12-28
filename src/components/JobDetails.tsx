@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as api from "../api";
 import { cmdText, dayStrip, envName, hostKey, hostLabel, lastResultShort, lastRunText, launchdScheduleText, nextRunText, scheduleText, timeText, timeoutText } from "../hub";
 import type { AdoptedJob, HubJob, LogTimeFormat, Machine } from "../types";
-import { MAC } from "../system";
 import type { HubData } from "../useHub";
 import { JobNotifications } from "./ChannelParts";
 import { CmdText } from "./CmdText";
@@ -29,6 +28,9 @@ interface Props {
   decs: Record<string, Owned>;
   /** What the last decision here did. */
   said?: string;
+  /** The owner dismissed this failure in Needs You. */
+  dismissed: boolean;
+  onRestore: () => void;
   onDecide: (target: ReturnType<typeof jobTarget>, kind: DecisionKind, run: () => Promise<unknown>) => void;
   onEditing: (on: boolean) => void;
   /** Something here is open that a fold must not hide. */
@@ -82,7 +84,7 @@ function DayStrip({ j }: { j: HubJob }) {
 const errorsOf = (mine: Owned[]) => mine.flatMap((x) => (x.error ? [<p key={x.error} className="hot-text" role="alert">{x.error}</p>] : []));
 const noteOf = (parts: ReactNode[]) => (parts.some(Boolean) ? <>{parts}</> : undefined);
 
-function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing, onEngaged, onSaved, leave, onOpenMachines, onAddChannel, onNotifications, onReview, onReviewChanged, gone }: Props & { row: JobRow; m: Machine; j: HubJob; gone: boolean }) {
+function HubDetails({ row, m, j, d, fmt, multi, decs, said, dismissed, onRestore, onDecide, onEditing, onEngaged, onSaved, leave, onOpenMachines, onAddChannel, onNotifications, onReview, onReviewChanged, gone }: Props & { row: JobRow; m: Machine; j: HubJob; gone: boolean }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -112,7 +114,7 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
   const name = j.job.name;
   /** Retro's own job: its schedule and its removal are handled there. */
   const [program, flag, ...extra] = j.job.cmd;
-  const managed = MAC && m.name === null && name === "retro" && j.job.state !== "pending" && !!program?.endsWith("/tools/retro.sh") && flag === "--job" && !extra.length;
+  const managed = m.name === null && name === "retro" && j.job.state !== "pending" && !!program?.endsWith("/tools/retro.sh") && flag === "--job" && !extra.length;
   const k = hostKey(m.name);
   const mine = decsOf(decs, row);
   const busy = mine.find((x) => x.state === "busy")?.kind;
@@ -239,6 +241,12 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
               </>
             )}
             {!change && <p className={failed ? "hot-text" : ""}>{status}</p>}
+            {failed && dismissed && (
+              <div>
+                <p className="dim">You dismissed this in Needs You. It comes back there if the job fails in another way, or works and then fails again.</p>
+                <button type="button" className="show-in" onClick={onRestore}>Show in Needs You again</button>
+              </div>
+            )}
             <DayStrip j={j} />
             {failed ? <RunOutput key={j.run.lastRunAt} d={d} m={m} j={j} fmt={fmt} whole /> : <JobOutput m={m} j={j} fmt={fmt} />}
             <Command text={cmdText(spec.cmd)} fold={!change} />

@@ -11,6 +11,10 @@ import { PlaceMenu, placeLabel, PLACES, Sidebar, useLayout, type Marks, type Pla
 import { NeedsList, NeedsStates, pendingReads, readErrors, unreadNotices, type RowAct } from "./components/NeedsYou";
 import { Callout, Empty, Failed, Loading } from "./components/Views";
 import { foldedJobs, needsYou, type NeedsItem } from "./needsYou";
+import { useTools } from "./useTools";
+import ToolsGroup from "./components/ToolsGroup";
+import ToolsStep from "./components/ToolsStep";
+import { useDismissedJobs } from "./useDismissedJobs";
 import Settings from "./components/Settings";
 import { HubCallout, HostProblems, NoticeFoot, OfflineLines, machineNotices, startHub, type HostFilter } from "./components/HubViews";
 import { Jobs, JobsTools, jobDecs, jobReadErrors, jobRows, jobTarget, launchdTarget, rowName, subjectOf, VERB, type JobRow } from "./components/Jobs";
@@ -23,7 +27,7 @@ import NoteDetails, { NoteHead } from "./components/NoteDetails";
 import Sessions, { useStops } from "./components/Sessions";
 import AddChannel from "./components/AddChannel";
 import ChannelDetails from "./components/ChannelDetails";
-import { MAC, shortcut, thisComputer } from "./system";
+import { MAC, shortcut, thisComputer, WINDOWS } from "./system";
 import { ChanTop, ChannelList, Dotted, channelNotices, NO_OWNER, SourceList, channelRowId, channelRows, parseRow, sourceRowId, sourceRows, usable, type ChanTab } from "./components/Channels";
 import SourceDetails from "./components/SourceDetails";
 import { KIND_LABEL } from "./components/ChannelParts";
@@ -63,10 +67,10 @@ interface Entry extends Owned {
 /** hub_view.rs's words for a change that left before the owner's press. */
 const CHANGE_GONE = "This change is gone.";
 const SUBJECT: Partial<Record<DecisionKind, string>> = { start: "Background hub", sync: "Sync", approveSetup: "Setup", dismissSetup: "Setup" };
-const SAID: Partial<Record<DecisionKind, string>> = { approve: "Job approved.", approveChange: "Change approved.", dismiss: "Change dismissed.", start: "Starting the background hub.", sync: "Sync finished.", approveSetup: "Setup approved.", dismissSetup: "Request dismissed." };
+const SAID: Partial<Record<DecisionKind, string>> = { approve: "Job approved.", approveChange: "Change approved.", dismiss: "Change dismissed.", start: "Starting the background hub.", sync: "Sync finished.", approveSetup: "Setup approved.", dismissSetup: "Request dismissed.", dismissJob: "Failure dismissed." };
 const saidOf = (d: Entry) => SAID[d.kind] ?? `${claimText(d.name)} ${({ stop: "stopped", enable: "enabled", disable: "disabled", remove: "removed", run: "started" } as Partial<Record<DecisionKind, string>>)[d.kind]}.`;
 /** Decided the moment the request succeeds. The others are over only when their item left. */
-const AT_ONCE: ReadonlySet<DecisionKind> = new Set<DecisionKind>(["approve", "approveChange", "dismiss", "approveSetup", "dismissSetup", "stop", "enable", "disable", "remove"]);
+const AT_ONCE: ReadonlySet<DecisionKind> = new Set<DecisionKind>(["approve", "approveChange", "dismiss", "approveSetup", "dismissSetup", "dismissJob", "stop", "enable", "disable", "remove"]);
 const OF_A_JOB: ReadonlySet<string> = new Set(["approval", "change", "job", "channel", "act"]);
 
 /** A page of its own under a place: "Agents and command line". */
@@ -565,7 +569,15 @@ export default function App() {
   const mac = settings ? settings.os === "macos" : MAC;
   const { data: hub, fails, tell, untell, dismiss, refresh: refreshHub, readHost, readAdopted, forget, drop } = useHub(history.list[history.at].place === "channels");
   const onReview = history.list[history.at].place === "review" && !history.list[history.at].page;
-  const review = useReview(mac, onReview);
+  const review = useReview(!WINDOWS, onReview);
+  /** The first-launch step stands in place of the app until it is answered. */
+  const asksTools = settings?.settings.toolsAccepted === false && !WINDOWS;
+  const tools = useTools(asksTools || onReview || (history.list[history.at].place === "settings" && !history.list[history.at].page), review.refresh);
+  /** Lydra and its tools. The Tools group shows what each found. */
+  const checkUpdates = async () => {
+    if (!WINDOWS) void tools.check();
+    return runUpdateCheck();
+  };
   const machines = hub.view?.machines ?? [];
   const multi = machines.length > 1;
   /** Every saved machine has answered once: only then is "there is none" true. */
@@ -573,7 +585,8 @@ export default function App() {
   const say = useCallback((text: string) => setMoved({ text }), [setMoved]);
   const unread = machines.flatMap((m) => unreadOf(hub, hostKey(m.name)));
   /** By type: the counts and the menu bar keep this order. */
-  const found = needsYou({ status: payload, view: hub.view, jobs: hub.jobs, channels: hub.channels, review: review.view, setup: hub.setup });
+  const { dismissed, dismissJob, restore: restoreJobs } = useDismissedJobs(hub);
+  const found = needsYou({ status: payload, view: hub.view, jobs: hub.jobs, channels: hub.channels, review: review.view, setup: hub.setup, dismissed });
   const marks: Marks = {
     needs: found.length,
     // A setup request is decided in Needs You only: its place shows no dot.
@@ -1585,7 +1598,7 @@ export default function App() {
     if ((mac ? e.metaKey : e.ctrlKey) && e.key.toLowerCase() === "r" && !e.defaultPrevented) {
       e.preventDefault();
     } else if (e.defaultPrevented) return;
-    if (ask) return;
+    if (ask || asksTools) return;
     // Ctrl Command S, as in the other apps of the system. An open layer owns it too.
     if (mac && e.metaKey && e.ctrlKey && e.key.toLowerCase() === "s") {
       if (document.querySelector("dialog, [role=dialog], [role=menu]")) return;
@@ -1757,7 +1770,7 @@ export default function App() {
   const jobsPanes = onJobs && !noJobs && !noneHere;
   const reviewPanes = onReview && hasPanes(review.view);
   /** Never enabled: one screen with its button pinned under it. */
-  const reviewFirst = onReview && review.view?.state === "new";
+  const reviewFirst = onReview && (review.view?.state === "new" || (review.view?.state === "missing" && !review.view.older)) && !!(tools.view || tools.error) && !tools.view?.retro?.wanted;
   const reviewTitle = reviewPanes ? reviewHead(review.view, reviewTab, reviewSel.selected) : null;
   const panes = accountsPanes || needsPanes || notesPanes || jobsPanes || chanPanes || onMachines || reviewPanes;
   const backName = detailsOpen && editing && onJobs ? jobName : detailsOpen && editing && account ? shownName(account) : backTo ? (backTo.tab ? "Sources" : titleOf(backTo)) : onChans && tab === "sources" ? "Sources" : placeLabel(shownList ? place : "accounts");
@@ -1964,6 +1977,7 @@ export default function App() {
                 act={actOf(item)} dec={decs[item.id]} arming={armNext.current === item.id} opening={opening} openErrors={openErrors}
                 otherRunning={(id) => !!payload && othersRunning(payload.accounts, id)} onOpen={onOpen}
                 onShow={() => openItem(item)} onMachines={() => openItem({ ...item, place: "machines", type: "machine" })}
+                onDismissJob={(j) => void decide(item, "dismissJob", async () => dismissJob(item.id, j))}
                 onDecide={(kind, run) => void decide(item, kind, run)} />
             )
           )}
@@ -2032,6 +2046,7 @@ export default function App() {
             {layout !== "wide" && head && <div className="pane-head">{head}</div>}
             <JobDetails key={`${openJob}/${visit}`} id={openJob} d={hub} fmt={settings?.settings.logTimeFormat ?? "day"} multi={multi} decs={decs}
               said={jobSaid?.id === openJob && jobSaid.at === saidAt(jobRow) ? `${jobSaid.text}${jobSaid.first ? ` First run ${nextRunText(jobSaid.first)}.` : ""}` : undefined} onDecide={(t, kind, run) => void decide(t, kind, run)}
+              dismissed={openJob in dismissed} onRestore={() => { restoreJobs([openJob]); setMoved({ text: "It shows in Needs You again.", focus: ".pane-details .pane-scroll" }); }}
               onEditing={setEditing} onEngaged={() => jobsSel.setChosen(true)} leave={leave}
               onSaved={(text) => {
                 // Spoken with the name: the owner may be on another job by now.
@@ -2081,7 +2096,7 @@ export default function App() {
   );
 
   const reviewView = () => (
-    <Review view={review.view} error={review.error} refresh={review.refresh} say={say} tab={reviewTab} onTab={toReviewTab} selected={reviewSel.selected}
+    <Review tools={tools} view={review.view} error={review.error} refresh={review.refresh} say={say} tab={reviewTab} onTab={toReviewTab} selected={reviewSel.selected}
       setSelected={(id) => { reviewSel.setSelected(id); reviewSel.setChosen(false); }} detailsOn={!narrow || reviewSel.chosen} narrow={narrow} open={detailsOpen} onSelect={select} onShow={show}
       head={<>{detailsOpen && failLine}{layout !== "wide" && head && <div className="pane-head">{head}</div>}</>} foot={failLine}
       hubCallout={<HubCallout d={hub} onChanged={() => { void refreshHub(); void review.refresh(); }} onOpen={() => openMachine(null)} />}
@@ -2212,11 +2227,12 @@ export default function App() {
                   syncEnabled={payload?.syncEnabled ?? true}
                   syncActive={payload?.syncActive ?? false}
                   onChange={onSettings}
+                  tools={<ToolsGroup tools={tools} review={review.view} onRetro={() => go({ place: "review", page: null, link: true })} />}
                   onAccounts={() => go({ place: "accounts", page: null, link: true })}
                   onAgents={() => goPage("settings", "cli")}
                   tell={tell}
                   untell={untell}
-                  updater={{ phase: updatePhase, version: updateVersion, progress: updateProgress, restarting, check: runUpdateCheck, installNow: restartNow, failed: failedOf("update") }}
+                  updater={{ phase: updatePhase, version: updateVersion, progress: updateProgress, restarting, check: checkUpdates, installNow: restartNow, failed: failedOf("update") }}
                 />
               </>
             )}
@@ -2246,8 +2262,11 @@ export default function App() {
   };
 
   return (
-    <div className={`frame${mac ? " mac" : ""}${sidebar ? " with-side" : ""}`}>
+    <div className={`frame${mac ? " mac" : ""}${sidebar && !asksTools ? " with-side" : ""}`}>
       <div className="sr-only" role="status" aria-live="polite">{moved?.text && <p key={moved.n}>{moved.text}</p>}</div>
+      {asksTools ? (
+        <ToolsStep tools={tools} review={review.view} onDone={async () => { await tools.refresh(); setSettings(await api.getSettings()); setMoved({ focus: "main h1" }); }} />
+      ) : <>
       {sidebar && <Sidebar place={place} marks={marks} onPlace={goPlace} foot={restartButton("btn side-restart", rail)} rail={rail} />}
       <main className="main">
         <PaneBar details={panes && layout === "wide" ? head ?? null : undefined}>
@@ -2310,6 +2329,7 @@ export default function App() {
         {/* The window's footer, under what scrolls. Accounts says its failures in the sync line. */}
         {!panes && (syncLine || failLine)}
       </main>
+      </>}
       {ask && (
         <DiscardDialog
           onKeep={() => setAsk(null)}

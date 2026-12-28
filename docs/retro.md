@@ -2,7 +2,21 @@
 
 Retro is short for retrospect: looking back at the past to understand it and learn from it. That is what it does with your sessions. It finds what you had to correct or repeat, and suggests changes to your rules, skills and notes, so you repeat yourself less.
 
-This page is about the skill you run in a session. To install it, see the [README](../README.md#lydra-band-and-retro).
+There are two ways to use it. To install either, see the [README](../README.md#lydra-band-and-retro).
+
+## In Lydra, once a day
+
+On macOS and Linux, Lydra can run Retro for you. It starts with your last 7 days. From then on, it reads the sessions you left more than 3 hours ago, once a day. A weekly and a monthly review look for repeats and conflicts.
+
+- **You decide.** Proposals wait in Lydra, under **Retro** and **Needs You**. Yes applies one, and no closes it. Retro never changes your files on its own.
+- **Your plan, your limits.** Each review uses your Claude plan for Claude sessions and your ChatGPT plan for ChatGPT sessions. You set the most calls and proposals per review. With the limits it starts with, expect about 100 calls a month for each of the two.
+- **More than your limit?** The most important proposals come first. The rest is saved and ranked again next time.
+- **Models.** Opus reads Claude sessions and Sol reads ChatGPT sessions, both at medium effort. You can choose others.
+- **Who sees what.** Claude sessions go only to Claude, and ChatGPT sessions only to ChatGPT. They go through the `claude` and `codex` commands on your computer. Lydra never touches your login.
+
+An agent can set it up for you too, and you approve the request once in Lydra.
+
+## In a session, when you ask
 
 Ask for a retro at the end of a session (`/retro` in Claude Code, `/retro:retro` when it is installed as a plugin). The agent looks back for corrections you had to give twice and for friction. On the same pass, with no extra command, it checks the instruction files it loaded for rules that repeat each other, conflict, or name something that is gone. It proposes up to three changes to your rules, skills, commands or memory notes, session findings first:
 
@@ -16,7 +30,7 @@ Apply?    yes / edit / no
 
 Answer each one with `yes`, `no` or your edit. Nothing is written until you say yes to a specific proposal, and a yes to one is not a yes to the others. A quiet session ends with "Retro: nothing worth changing."
 
-## Run it without asking
+### Run it at the end of each session
 
 Add this to your global instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, or your agent's equivalent):
 
@@ -24,11 +38,11 @@ Add this to your global instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md
 When the session wraps up (I confirm the task is done, say thanks or bye, or ask for a retro), run the `retro` skill and follow it. Never touch rule files, skills or commands without my "yes" to a specific proposal.
 ```
 
-## Say where your rules live
+### Say where your rules live
 
 Retro changes the file you maintain, never a generated copy. If your instruction files are generated, symlinked or `@`-imported from a repo, say so at the top of each ("generated from ~/dotfiles/AGENTS.md, edit that"); retro follows the pointer and proposes the change there.
 
-## The reviewer
+### The reviewer
 
 Before you see anything, a fresh subagent checks each proposal against the target file and drops the ones that repeat an existing rule, rest on a one-off, or contradict another rule. It turns a new rule into a change to an existing rule, skill text or memory note on the same topic, and it checks that a merge keeps every requirement of both rules. It also applies the ones you approve. Its instructions are [reviewer.md](../tools/retro/skills/retro/reviewer.md). With no setup, the skill reviews with any fresh subagent and applies the approved change itself; an agent without subagents also runs the review checklist itself. In Claude Code, a dedicated agent pins the model and keeps your private notes out of the shared skill. Save it as `~/.claude/agents/retro-reviewer.md`:
 

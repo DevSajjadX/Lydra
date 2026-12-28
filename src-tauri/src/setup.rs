@@ -2,7 +2,7 @@
 //! only the owner's approval here applies them. A setting is added in the file of its group, under `setup/`.
 mod app;
 mod channels;
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 mod review;
 mod sync;
 
@@ -107,14 +107,15 @@ struct Want {
     sync: bool,
     channels: bool,
     review: bool,
+    band: bool,
 }
 
 impl Want {
-    const ALL: Want = Want { app: true, sync: true, channels: true, review: true };
+    const ALL: Want = Want { app: true, sync: true, channels: true, review: true, band: true };
 
     fn of(changes: &Changes) -> Want {
         let any = |prefix: &str| changes.keys().any(|k| k.starts_with(prefix));
-        Want { app: any("app."), sync: any("sync."), channels: any("channels."), review: any("review.") }
+        Want { app: any("app."), sync: any("sync."), channels: any("channels."), review: any("review."), band: any("band.") }
     }
 }
 
@@ -123,19 +124,21 @@ impl Want {
 struct Now {
     fields: Vec<Value>,
     steps: Vec<String>,
-    /// This Mac's channels as the hub lists them.
+    /// This computer's channels as the hub lists them.
     channels: Vec<Value>,
     /// The parts that did not answer, as an error names them.
     unread: Vec<&'static str>,
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     view: Value,
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     codex: Option<Vec<Value>>,
 }
 
 const ACCOUNTS: &str = "its accounts";
 const CHANNELS: &str = "its channels";
 const REVIEW: &str = "Retro";
+#[cfg(unix)]
+const BAND: &str = "band.enabled";
 
 /// `view`: the review's view, when the caller just read it.
 async fn read(handle: &AppHandle, want: Want, view: Option<Value>) -> Now {
@@ -171,9 +174,17 @@ async fn read(handle: &AppHandle, want: Want, view: Option<Value>) -> Now {
             None => now.unread.push(CHANNELS),
         }
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = (view, want.review);
-    #[cfg(target_os = "macos")]
+    #[cfg(not(unix))]
+    let _ = (view, want.review, want.band);
+    #[cfg(unix)]
+    if want.band {
+        // Not offered while Claude Code is not here or does not answer.
+        if let Some(on) = crate::tools::band(handle).await {
+            now.fields.push(field(BAND.into(), "Lydra Band", "Lydra Band", "bool", json!(on),
+                "Shows usage limits, cost and tests above the message box in Claude Code. Lydra installs it and keeps it up to date.", json!({})));
+        }
+    }
+    #[cfg(unix)]
     if want.review {
         use crate::tools;
         let view = match view {
@@ -226,7 +237,9 @@ enum Step {
     Environments(String, bool),
     Moves(Vec<(String, Option<String>)>),
     Channel(String, Value),
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
+    Band(bool),
+    #[cfg(unix)]
     Review(crate::tools::Op),
 }
 
@@ -250,16 +263,21 @@ fn plan(now: &Now, changes: &Changes, seen: &Changes) -> Result<Vec<Step>, Strin
     steps.extend(sync::steps(&group("sync."))?);
     steps.extend(channels::steps(&now.channels, &group("channels."))?);
     let known = ["app.", "sync.", "channels."];
-    let rest: Changes = changes.iter().filter(|(k, _)| !known.iter().any(|p| k.starts_with(p))).map(|(k, v)| (k.clone(), v.clone())).collect();
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut rest: Changes = changes.iter().filter(|(k, _)| !known.iter().any(|p| k.starts_with(p))).map(|(k, v)| (k.clone(), v.clone())).collect();
+    #[cfg(unix)]
+    if let Some(on) = rest.remove(BAND) {
+        steps.push(Step::Band(on == true));
+    }
     if !rest.is_empty() {
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
         {
             review::one_on(&now.fields, &rest)?;
             review::pair(&now.fields, &rest, now.codex.as_deref())?;
             steps.extend(review::ops(&now.view, &rest)?.into_iter().map(Step::Review));
         }
-        #[cfg(not(target_os = "macos"))]
-        return Err("Retro works on macOS only.".into());
+        #[cfg(not(unix))]
+        return Err("Lydra Band and Retro work on macOS and Linux only.".into());
     }
     Ok(steps)
 }
@@ -287,7 +305,9 @@ async fn run(app: &AppHandle, step: Step) -> Result<(), String> {
         Step::Channel(name, body) => {
             crate::hub_view::hub(app.clone(), HubOp::PutChannel { host: None, name, body }).await?;
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(unix)]
+        Step::Band(on) => crate::tools::set_band(app, on).await?,
+        #[cfg(unix)]
         Step::Review(op) => {
             crate::tools::run(app, op).await?;
         }
@@ -345,7 +365,7 @@ async fn publish_all(app: &AppHandle) {
 }
 
 /// After the window read the review. An approval that runs publishes at its end.
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub async fn publish(app: &AppHandle, view: Value) {
     if ANSWERING.try_lock().is_ok() {
         send(app, Some(view)).await;

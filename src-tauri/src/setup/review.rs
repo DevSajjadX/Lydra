@@ -1,10 +1,11 @@
-//! The Retro settings (macOS): from the review's view, and the calls of the window that apply them.
+//! The Retro settings (macOS and Linux): from the review's view, and the calls of the window that apply them.
 use super::{field, option, value};
 use crate::tools::{self, Op, CLAUDE_MODELS, TIME};
 use hub::setup_api::Changes;
 use serde_json::{json, Map, Value};
 
-const OLDER: &str = "An older Retro runs on this Mac. Open Retro in Lydra and choose Move it to Lydra first.";
+const OLDER: &str = "An older Retro runs on this computer. Open Retro in Lydra and choose Move it to Lydra first.";
+const ABOUT: &str = "Runs a review each day and suggests changes to rules, skills and notes.";
 const BOTH_OFF: &str = "Keep one of them on, or disable Retro.";
 
 /// The listed choices, and the saved one when the list does not hold it (a full model name set by hand).
@@ -28,7 +29,11 @@ pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<V
     let config = &view["data"]["config"];
     let problem = view["problem"].as_str();
     match state {
-        "missing" => return (vec![], vec!["Retro isn't on this Mac, and this version of Lydra can't download it yet.".into()]),
+        "missing" if !view["older"].is_null() => return (vec![], vec![OLDER.into()]),
+        "missing" => {
+            let on = field("review.enabled".into(), "Retro", "Retro", "bool", json!(false), ABOUT, json!({}));
+            return (vec![on], vec!["Retro's other settings can be asked for once it is on.".into()]);
+        }
         "needsHub" => return (vec![], vec![problem.unwrap_or("Turn on the background hub in Lydra.").into()]),
         "needsClaude" => return (vec![], vec!["Install Claude Code or the codex command: Retro needs one of them.".into()]),
         _ if config.is_null() => {
@@ -44,9 +49,9 @@ pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<V
         f["locked"] = json!(locked);
         out.push(f);
     };
-    add("enabled", "Retro", "bool", json!(state == "on"), "Runs a review each day and suggests changes to rules, skills and notes.", json!({}));
+    add("enabled", "Retro", "bool", json!(state == "on"), ABOUT, json!({}));
     let time = view["time"].as_str().unwrap_or(TIME);
-    add("time", "Review time", "time", json!(time), "When the daily review starts, in this Mac's time.", json!({}));
+    add("time", "Review time", "time", json!(time), "When the daily review starts, in this computer's time.", json!({}));
     add("notices", "Tell me in a new Claude session", "bool", config["notices"].clone(), "A new Claude session says that proposals wait.", json!({}));
 
     let efforts = json!({ "options": [option("low", "Low"), option("medium", "Medium"), option("high", "High")] });

@@ -1,9 +1,10 @@
 //! The window's Retro: the view, the calls to the package's script, and the hub job.
-use super::{claude_cli, codex_cli, plugin, takeover, Ctx, Op};
+use super::{claude_cli, codex_cli, plugin, takeover, Ctx, Op, CHANGING};
 use hub::client::{Client, ClientErr};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
@@ -14,10 +15,10 @@ pub const TIME: &str = "10:37";
 const JOB_TIMEOUT: u64 = 129_600;
 const LIMIT: Duration = Duration::from_secs(30);
 const PREVIEW_LIMIT: Duration = Duration::from_secs(60);
-const NOT_HERE: &str = "Retro is not downloaded on this Mac yet.";
-const NO_CLAUDE: &str = "Claude reviews need the claude command on this Mac.";
-const NO_CODEX: &str = "ChatGPT reviews need the codex command on this Mac.";
-const NO_COMMAND: &str = "Retro needs the claude or the codex command on this Mac.";
+const NOT_HERE: &str = "Retro is not on this computer yet. Enable it first.";
+const NO_CLAUDE: &str = "Claude reviews need the claude command on this computer.";
+const NO_CODEX: &str = "ChatGPT reviews need the codex command on this computer.";
+const NO_COMMAND: &str = "Retro needs the claude or the codex command on this computer.";
 const FOREIGN: &str = "Another job has the name retro, which Lydra needs. Remove it in Jobs, or add it again under another name.";
 const NO_START: &str = "Retro did not start. Try again.";
 const OLD_ACTIVE: &str = "The old automation is active again. It uses your Claude plan too.";
@@ -179,14 +180,14 @@ async fn started(ctx: &Ctx, last: &[Value; 2]) {
 }
 
 /// Plugin (when there is a `claude`), then job. A job that fails takes back a plugin that was off before.
-pub async fn turn_on<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>, version: &str, job: Option<&Value>, time: Option<&str>) -> Result<(), String> {
+pub async fn turn_on<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>, job: Option<&Value>, time: Option<&str>) -> Result<(), String> {
     let was_on = match claude {
-        Some(c) => plugin::installed(c).await?.is_some_and(|p| p.enabled),
+        Some(c) => plugin::installed(c, plugin::RETRO).await?.is_some_and(|p| p.enabled),
         None => false,
     };
     let done = async {
         if let Some(c) = claude {
-            plugin::on(ctx, c, version).await?;
+            plugin::on(ctx, c, plugin::RETRO).await?;
         }
         let path = format!("/v1/jobs/{JOB}");
         let sent = match job {
@@ -209,17 +210,20 @@ pub async fn turn_on<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>, version:
     done
 }
 
+/// How often Retro was turned off, for an enable that still downloads.
+pub static OFFS: AtomicU64 = AtomicU64::new(0);
+
+/// The package is here already.
 async fn enable<H: Hub>(ctx: &Ctx, hub: &H, patch: Option<Value>, time: Option<String>) -> Result<(), String> {
     if let Some(t) = &time {
         check_time(t)?;
     }
-    let version = plugin::version(ctx).ok_or(NOT_HERE)?;
     let claude = any_command(ctx)?;
     let jobs = jobs(hub).await.map_err(|e| hub_msg(&e))?;
     let job = ours(ctx, &jobs)?;
     if let Some(old) = takeover::find(ctx, &jobs).await? {
         if old.active() || !takeover::taken(ctx, &old) {
-            return Err("An older Retro runs on this Mac. Choose Move it to Lydra first.".into());
+            return Err("An older Retro runs on this computer. Choose Move it to Lydra first.".into());
         }
     }
     private_dir(&data_dir(ctx))?;
@@ -227,7 +231,30 @@ async fn enable<H: Hub>(ctx: &Ctx, hub: &H, patch: Option<Value>, time: Option<S
         set(ctx, &p).await?;
     }
     let (claude_on, _) = on(&script(ctx, &["--view"], None, None).await?);
-    turn_on(ctx, hub, claude.as_deref().filter(|_| claude_on), &version, job, time.as_deref()).await
+    turn_on(ctx, hub, claude.as_deref().filter(|_| claude_on), job, time.as_deref()).await
+}
+
+/// Lydra's own job is there and enabled.
+pub async fn enabled<H: Hub>(ctx: &Ctx, hub: &H) -> Result<bool, String> {
+    let jobs = jobs(hub).await.map_err(|e| hub_msg(&e))?;
+    Ok(ours(ctx, &jobs)?.is_some_and(|j| j["job"]["state"] == "enabled"))
+}
+
+/// The install the user asked for without opening Retro's page. Next to an older Retro it only downloads: the page
+/// then offers to move that one, and starts no second job.
+/// `still`: the user has not turned it off while it downloaded.
+pub async fn install<H: Hub>(ctx: &Ctx, hub: &H, still: impl Fn() -> bool) -> Result<(), String> {
+    plugin::ensure(ctx, plugin::RETRO).await?;
+    let _one = CHANGING.lock().await;
+    let jobs = jobs(hub).await.map_err(|e| hub_msg(&e))?;
+    if !still() || takeover::find(ctx, &jobs).await?.is_some_and(|old| old.active() || !takeover::taken(ctx, &old)) {
+        return Ok(());
+    }
+    // Never set up: each brand whose command is here reviews its own sessions. Retro's page shows both and turns either off.
+    let fresh = !data_dir(ctx).join("config.json").exists();
+    let (claude, codex) = commands(ctx);
+    let both = fresh.then(|| json!({ "claude": { "on": claude.is_some() }, "chatgpt": { "on": codex.is_some() } }));
+    enable(ctx, hub, both, None).await
 }
 
 /// Job first, so no run starts without its skill. A run that is going on stops too. All data stays.
@@ -338,7 +365,15 @@ async fn view<H: Hub>(ctx: &Ctx, hub: Result<H, String>, may_act: bool) -> Value
     let mut out = json!({ "state": "missing", "problem": null, "version": null, "time": null, "nextRunAt": null,
         "brands": { "claude": { "signedIn": null, "problem": null }, "chatgpt": { "signedIn": null, "problem": null } },
         "older": null, "data": null });
-    let Some(version) = plugin::version(ctx) else { return out };
+    let Some(version) = plugin::version(ctx, plugin::RETRO) else {
+        // The window says so, because then Lydra offers to move it and not to start a second one.
+        if let Ok(jobs) = async { jobs(&hub?).await.map_err(|e| hub_msg(&e)) }.await {
+            if let Ok(Some(old)) = takeover::find(ctx, &jobs).await {
+                out["older"] = json!({ "folder": old.folder, "proposals": 0, "saved": 0, "answers": 0, "reviewed": 0, "chatgpt": false });
+            }
+        }
+        return out;
+    };
     out["version"] = json!(version);
     let (claude, codex) = commands(ctx);
     let found = match hub {
@@ -368,7 +403,7 @@ async fn view<H: Hub>(ctx: &Ctx, hub: Result<H, String>, may_act: bool) -> Value
                 // The plugin is Claude's part: with that brand off, or unknown, it is left alone.
                 if let Some((true, chatgpt_on)) = mine.as_ref().map(on) {
                     if !plugin::added(ctx) {
-                        plugin::add_late(ctx, claude, &version).await;
+                        plugin::add_late(ctx, claude).await;
                     } else if plugin::is_off(claude).await {
                         // Removing the plugin never stops ChatGPT's reviews.
                         if !chatgpt_on {
@@ -442,11 +477,8 @@ async fn view<H: Hub>(ctx: &Ctx, hub: Result<H, String>, may_act: bool) -> Value
     out
 }
 
-/// One change of the setup at a time: two of them would undo each other.
-static CHANGING: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
-
 pub async fn run<H: Hub>(ctx: &Ctx, hub: &(dyn Fn() -> Result<H, String> + Sync), op: Op) -> Result<Value, String> {
-    let installed = || plugin::version(ctx).ok_or_else(|| NOT_HERE.to_string());
+    let installed = || plugin::version(ctx, plugin::RETRO).ok_or_else(|| NOT_HERE.to_string());
     match op {
         Op::View => {
             let held = CHANGING.try_lock();
@@ -457,8 +489,9 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &(dyn Fn() -> Result<H, String> + Sync)
             installed()?;
             return script(ctx, &["--preview"], None, None).await;
         }
+        Op::Download => plugin::ensure(ctx, plugin::RETRO).await?,
         Op::Set { patch } => {
-            let version = installed()?;
+            installed()?;
             let _one = CHANGING.lock().await;
             // Claude turned on while the reviews run needs its plugin first; a failure leaves the switch off.
             if patch["claude"]["on"] == true {
@@ -466,7 +499,7 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &(dyn Fn() -> Result<H, String> + Sync)
                     if !on(&script(ctx, &["--view"], None, None).await?).0 {
                         let jobs = jobs(&hub()?).await.map_err(|e| hub_msg(&e))?;
                         if ours(ctx, &jobs)?.is_some_and(|j| j["job"]["state"] == "enabled") {
-                            plugin::on(ctx, &claude, &version).await?;
+                            plugin::on(ctx, &claude, plugin::RETRO).await?;
                         }
                     }
                 }
@@ -534,8 +567,14 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &(dyn Fn() -> Result<H, String> + Sync)
         }
         Op::Enable { patch, time } => {
             let hub = hub()?;
+            any_command(ctx)?;
+            let offs = OFFS.load(Ordering::SeqCst);
+            plugin::ensure(ctx, plugin::RETRO).await?;
             let _one = CHANGING.lock().await;
-            enable(ctx, &hub, patch, time).await?;
+            // Turned off while it downloaded.
+            if OFFS.load(Ordering::SeqCst) == offs {
+                enable(ctx, &hub, patch, time).await?;
+            }
         }
         Op::Disable => {
             let hub = hub()?;
@@ -543,11 +582,11 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &(dyn Fn() -> Result<H, String> + Sync)
             disable(ctx, &hub).await?;
         }
         Op::TakeOver => {
-            let version = installed()?;
+            installed()?;
             let claude = any_command(ctx)?;
             let hub = hub()?;
             let _one = CHANGING.lock().await;
-            takeover::run(ctx, &hub, claude.as_deref(), &version).await?;
+            takeover::run(ctx, &hub, claude.as_deref()).await?;
         }
     }
     Ok(Value::Null)

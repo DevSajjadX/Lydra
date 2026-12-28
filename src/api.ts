@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AgentApp,
-  AdoptedJob, ChannelBody, ChannelResult, ChannelsView, DaemonState, HubChannel, HubConfig, HubSource, HubJob, HubNote, LiveSession, Machine, MachinesView, Settings, SettingsPatch, SettingsView, StatusPayload, TrayPictures, JobSpec, ReviewOp, SetupValue, SetupView } from "./types";
+  AdoptedJob, ChannelBody, ChannelResult, ChannelsView, DaemonState, HubChannel, HubConfig, HubSource, HubJob, HubNote, LiveSession, Machine, MachinesView, Settings, SettingsPatch, SettingsView, StatusPayload, TrayPictures, JobSpec, ReviewOp, ToolsOp, SetupValue, SetupView } from "./types";
 
 export const getStatus = () => invoke<StatusPayload>("get_status");
 export const getSettings = () => invoke<SettingsView>("get_settings");
@@ -101,6 +101,8 @@ export const hubOpenPath = (path: string) => hub<unknown>({ op: "openPath", path
 
 /** Retro: one `review` command with a named operation. `view`, `preview`, `models`, `set` and `schedule` answer. */
 export const review = <T = null>(op: ReviewOp) => invoke<T>("review", { op });
+/** Lydra Band and Retro themselves: installed, updated, on or off. Only `view` answers. */
+export const tools = <T = null>(op: ToolsOp) => invoke<T>("tools", { op });
 
 /** The setup the app published and the request that waits. Rejects on a hub without it. */
 export const setupView = () => invoke<SetupView>("setup_view");

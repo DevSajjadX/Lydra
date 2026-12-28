@@ -26,3 +26,5 @@ What this project has learned: the owner's answers, rules they set, and mistakes
 - [Run the tool tests](run-tool-tests.md) · claude plugin test tools/lydra-band; the rest is the CI job `tools`
 - [Dev mod gets default options](dev-mod-gets-default-options.md) · use /lydra-band frame to test frames
 - [macOS runner queue timeout](macos-runner-queue-timeout.md) · 15m "not acquired by Runner" is GitHub, not code
+- [Built-in tools always update](tools-always-update.md): no update switch or button for them; first-launch text is one short line per tool
+- [Band clicks need no Client](band-clicks-need-no-client.md): native Buttons over the cards; a Client prints its error over them when the Mac is busy

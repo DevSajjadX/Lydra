@@ -4,10 +4,16 @@ All notable changes to Lydra are documented here.
 
 Format: one `## [version]` heading per release. The lines under it, until the next heading, are that release's notes.
 
-## [Unreleased]
+## [0.8.0]
 
 ## What's new
 
+- Lydra now comes with two tools, Lydra Band and Retro, on macOS and Linux. The first time you open this version, it asks which ones you want. Nothing is downloaded before you answer.
+- Lydra Band puts your limits, the session's cost and your last test run above the message box in Claude Code. If you already have it, Lydra keeps the copy you have.
+- Retro looks back at your sessions once a day and suggests changes to your rules, skills and notes. It has its own page, where you answer each proposal, see past reviews, set limits and choose the models. Claude reviews only Claude sessions, and ChatGPT only ChatGPT sessions.
+- Both tools update by themselves. Settings shows their versions.
+- An agent can set up Lydra for you. It sends one request, and nothing changes until you approve it in Needs You.
+- You can dismiss a failed job in Needs You. It comes back when the job fails in another way, or works and then fails again.
 - Linux: Lydra opens your Claude accounts, each in its own window.
 - Linux: jobs, notifications, channels, Needs You and machines work, and so does the `lydra` command. They run in the background as a systemd service for your user, and Lydra turns it on the first time you open it.
 - Windows: jobs, notifications, channels, Needs You and machines work, and so does the `lydra` command. They run in the background from your login on, and Lydra turns them on the first time you open it.

@@ -1,6 +1,7 @@
 // The Setup tab's row of one brand: whether its sessions are reviewed, with which model and effort.
 import { useCallback, useEffect, useState } from "react";
 import * as api from "../api";
+import { thisComputer } from "../system";
 import type { ReviewBrand, ReviewEffort, ReviewModels, ReviewPick, Reviewer } from "../types";
 import { Btn, Section } from "./ReviewParts";
 import { modelName, WHO } from "./reviewText";
@@ -72,9 +73,9 @@ export function BrandDetails({ by, pick, last, readOnly, error: refused, signedI
   return (
     <>
       <Section title="Reviews">
-        {signedOut && (raised ? <Callout hot acts={retry}>The {WHO[by].command} command on this Mac is signed out. {WHO[by].signIn} Lydra never sees your sign-in.</Callout> : (
+        {signedOut && (raised ? <Callout hot acts={retry}>The {WHO[by].command} command on {thisComputer} is signed out. {WHO[by].signIn} Lydra never sees your sign-in.</Callout> : (
           <>
-            <p className="dim small">The {WHO[by].command} command on this Mac is signed out. {WHO[by].signIn} Lydra never sees your sign-in.</p>
+            <p className="dim small">The {WHO[by].command} command on {thisComputer} is signed out. {WHO[by].signIn} Lydra never sees your sign-in.</p>
             <div className="acts">{retry}</div>
           </>
         ))}

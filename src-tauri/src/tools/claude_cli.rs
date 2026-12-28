@@ -28,6 +28,10 @@ impl<T: Clone> Kept<T> {
         all.retain(|(_, p, _)| p != path);
         all.push((Instant::now(), path.into(), value));
     }
+
+    pub fn clear(&self) {
+        self.0.lock().unwrap().clear();
+    }
 }
 
 /// The exit code and stdout. stderr is dropped unread: it can quote a session. At the limit the whole process
@@ -78,7 +82,9 @@ fn newest(dir: &Path) -> Vec<PathBuf> {
 pub fn usual(ctx: &Ctx, name: &str, under_home: &[&str]) -> Option<PathBuf> {
     let mut all: Vec<PathBuf> = under_home.iter().map(|dir| ctx.home.join(dir).join(name)).collect();
     if ctx.system_claude {
-        all.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(|dir| Path::new(dir).join(name)));
+        all.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(|dir| Path::new(dir).join(name)));
+        // On Linux the desktop session often has the user's own PATH.
+        all.extend(std::env::var_os("PATH").iter().flat_map(std::env::split_paths).filter(|dir| dir.is_absolute()).map(|dir| dir.join(name)));
     }
     all.into_iter().find(|p| p.is_file())
 }
@@ -88,7 +94,7 @@ pub fn find(ctx: &Ctx) -> Option<PathBuf> {
     if let Some(found) = usual(ctx, "claude", &[".local/bin", ".claude/local"]) {
         return Some(found);
     }
-    const APP: &str = "claude.app/Contents/MacOS/claude";
+    const APP: &str = if cfg!(target_os = "macos") { "claude.app/Contents/MacOS/claude" } else { "claude" };
     newest(&ctx.desktop.join("claude-code")).into_iter().find_map(|version| {
         // The app sits in the version folder or one folder below it.
         std::iter::once(version.clone()).chain(newest(&version)).map(|d| d.join(APP)).find(|p| p.is_file())

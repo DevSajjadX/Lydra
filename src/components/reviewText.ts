@@ -1,5 +1,6 @@
 // Retro's words and dates.
 import { timeText } from "../hub";
+import { thisComputer } from "../system";
 import type { ReviewBox, ReviewConfig, Reviewer, ReviewMode, ReviewRun, ReviewView } from "../types";
 
 /** The words of each brand: who reviews its sessions. */
@@ -7,13 +8,13 @@ export const WHO = {
   claude: {
     name: "Claude", plan: "your Claude plan", command: "claude",
     signIn: "Run claude in Terminal and sign in there.",
-    needs: "Claude needs the claude command on this Mac.",
+    needs: `Claude needs the claude command on ${thisComputer}.`,
     reads: "Reads your Claude sessions, your rules, skills, notes and agent files, and Claude's memory notes. What it reads goes to Claude, on your Claude plan.",
   },
   chatgpt: {
     name: "ChatGPT", plan: "your ChatGPT plan", command: "codex",
     signIn: "Run codex login in Terminal.",
-    needs: "ChatGPT needs the codex command on this Mac.",
+    needs: `ChatGPT needs the codex command on ${thisComputer}.`,
     reads: "Reads your ChatGPT sessions, your Codex AGENTS.md, your agent files and the folders under What it reads. What it reads goes to ChatGPT, on your ChatGPT plan. ChatGPT cannot read the files that your Claude settings block.",
   },
 } as const;

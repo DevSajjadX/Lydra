@@ -366,9 +366,9 @@ describe("App", () => {
     render(<App />);
     await account("Work");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    fireEvent.click(await screen.findByRole("switch", { name: "Install updates automatically" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Install Lydra updates automatically" }));
     await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith({ autoUpdate: false }));
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Install updates automatically" })).not.toBeChecked());
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Install Lydra updates automatically" })).not.toBeChecked());
   });
 
   it("with automatic updates off the start check runs and nothing downloads", async () => {
@@ -475,7 +475,7 @@ describe("App", () => {
     const props = (type: "approval" | "change", j: object) => ({
       item: { id: `${type}/./j`, type, place: "jobs" as const, host: null, name: "j", text: "j wants to run" , head: "j wants to run" },
       d: data(j), status: null, fmt: "day" as const, act: null, opening: new Set<string>(), openErrors: {}, otherRunning: () => false,
-      onOpen: () => {}, onShow: () => {}, onMachines: () => {}, onDecide: (_: string, f: () => Promise<unknown>) => void f(),
+      onOpen: () => {}, onShow: () => {}, onMachines: () => {}, onDismissJob: () => {}, onDecide: (_: string, f: () => Promise<unknown>) => void f(),
     });
     /** The newer version turns the button off; "Show new version" turns it on for that version. */
     const review = async (name: string, newer: () => void) => {
@@ -504,7 +504,7 @@ describe("App", () => {
     change.unmount();
 
     mocked(api.hubJobAct).mockClear();
-    const jobs = (j: object) => <JobDetails id="job/./j" d={data(j)} fmt="day" multi={false} decs={{}} onDecide={(_, __, f) => void f()}
+    const jobs = (j: object) => <JobDetails id="job/./j" d={data(j)} fmt="day" multi={false} decs={{}} dismissed={false} onRestore={() => {}} onDecide={(_, __, f) => void f()}
       onEditing={() => {}} onEngaged={() => {}} onSaved={() => {}} onChoose={() => {}} leave={(then) => then()} onOpenMachines={() => {}} onAddChannel={() => {}} onNotifications={() => {}} />;
     const list = render(jobs(pending("old", "a")));
     await review("Approve and enable", () => list.rerender(jobs(pending("new", "b"))));
@@ -521,7 +521,7 @@ describe("App", () => {
       change: { job: { ...job, timeoutSecs }, hash, created: "2026-12-24T10:00:00Z", addedBy: null },
     });
     const view = (j: object) => <JobDetails id="job/./j" d={{ view: { machines: [m] }, jobs: { ".": [j] }, jobErrors: {}, channels: {}, notes: {}, copies: [], seen: {}, adopted: null, ...noChannels } as unknown as HubData}
-      fmt="day" multi={false} decs={{}} onDecide={(_, __, f) => void f()} leave={(then) => then()}
+      fmt="day" multi={false} decs={{}} dismissed={false} onRestore={() => {}} onDecide={(_, __, f) => void f()} leave={(then) => then()}
       onEditing={() => {}} onEngaged={() => {}} onSaved={() => {}} onChoose={() => {}} onOpenMachines={() => {}} onAddChannel={() => {}} onNotifications={() => {}} />;
     const approve = () => screen.getByRole("button", { name: "Approve change" });
     mocked(api.hubChangeAct).mockClear();

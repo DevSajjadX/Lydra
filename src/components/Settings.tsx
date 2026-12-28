@@ -35,6 +35,8 @@ interface Props {
   loginAvailable: boolean;
   onChange: (patch: SettingsPatch) => Promise<S>;
   updater: Updater;
+  /** The Tools group. */
+  tools: ReactNode;
   onAccounts: () => void;
   /** Opens "Agents and command line". */
   onAgents: () => void;
@@ -77,7 +79,7 @@ function UpdateButton({ label, busy, install, onPress }: { label: string; busy: 
   );
 }
 
-export default function Settings({ settings, os, syncEnabled, syncActive, loginAvailable, onChange, updater, onAccounts, onAgents, tell, untell }: Props) {
+export default function Settings({ settings, os, syncEnabled, syncActive, loginAvailable, onChange, updater, tools, onAccounts, onAgents, tell, untell }: Props) {
   /** Values being saved show at once; the saved one comes back through `settings`. */
   const [pending, setPending] = useState<SettingsPatch>({});
   const [errors, setErrors] = useState<Partial<Record<keyof SettingsPatch, string>>>({});
@@ -218,6 +220,7 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
         </div>
         {toggle("updates", LABELS.autoUpdate.label, LABELS.autoUpdate.help, "autoUpdate")}
       </Group>
+      {tools}
       <section className="settings-group" aria-label="Agents and command line">
         <div className="box">
           <button type="button" className="row nav" data-row-id="cli" onClick={onAgents}>

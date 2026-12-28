@@ -13,7 +13,7 @@ Lydra keeps all your Claude desktop accounts open side by side, each in its own 
 
 The accounts in this picture are made up. The reset times and the Opus numbers come from an [optional extra](#nice-extras).
 
-Lydra is free and open source. It works best on macOS. Windows and Linux have everything except syncing between accounts and the list of live sessions.
+Lydra is free and open source. It works best on macOS. Linux has everything except syncing between accounts and the list of live sessions. Windows also doesn't have Lydra Band and Retro yet.
 
 ## Install
 
@@ -71,7 +71,7 @@ And this asks for a backup every weekday at 2 in the morning:
 lydra job add --name backup --at 02:00 --weekdays 1,2,3,4,5 -- /path/to/backup.sh
 ```
 
-An agent can also set up Lydra for you: app settings, sync groups, what each channel hears and, on macOS, Retro. It sends one request, and nothing changes until you approve it under **Needs You**:
+An agent can also set up Lydra for you: app settings, sync groups, what each channel hears and, on macOS and Linux, Lydra Band and Retro. It sends one request, and nothing changes until you approve it under **Needs You**:
 
 ```bash
 lydra setup ask --why "Start with a small budget" review.enabled=true review.limits.dailyCalls=5
@@ -101,13 +101,13 @@ When you update Lydra on your computer, update the server as well. And please do
 
 ## Your Claude login stays yours
 
-Lydra never reads, stores or sends Claude tokens or cookies. You sign in to Claude itself, in Claude's own window. Lydra goes online to check for updates, to deliver your notifications and to talk to the machines you added. That's all.
+Lydra never reads, stores or sends Claude tokens or cookies. You sign in to Claude itself, in Claude's own window. Lydra goes online for updates of the app and its two tools, to deliver your notifications and to talk to the machines you added. That's all. If you turn on Retro, it runs the `claude` and `codex` commands you already have, and those talk to Claude and ChatGPT with your own login.
 
-Updates install on their own. You can turn that off in Settings.
+Updates install on their own. For the app, you can turn that off in Settings. Lydra Band and Retro always stay up to date.
 
 ## Nice extras
 
-With Lydra Band installed (see below), Lydra also shows when each limit resets, and warns you when you're on pace to run out before then.
+With Lydra Band on (see below), Lydra also shows when each limit resets, and warns you when you're on pace to run out before then.
 
 To make the text in Lydra larger, press Command and + (Ctrl and + on Windows and Linux). Command and 0 brings back the normal size.
 
@@ -119,7 +119,7 @@ If you want the limits in a script, there's a small tool inside the app:
 
 ## Lydra Band and Retro
 
-These two tools for Claude Code live in this repo. You can install either one on its own, with or without the Lydra app.
+Lydra comes with these two tools. The first time you open it, it asks which ones you want, and nothing is downloaded before you answer. After that it installs them and keeps them up to date. You can turn each one on or off later, and Settings shows the version you have. Both work on macOS and Linux. Windows comes later.
 
 **Lydra Band** (it used to be called usage-band) puts your 5-hour and 7-day limits above the Claude Code prompt and warns you when you're on pace to run out. You also get the tokens, context, cost and last test run of the session.
 
@@ -130,25 +130,26 @@ These two tools for Claude Code live in this repo. You can install either one on
 
 The numbers in this picture are made up.
 
+If you already have usage-band or Lydra Band, Lydra uses the one you have and doesn't add a second. [More about Lydra Band](docs/lydra-band.md) covers the details pane and the account colors.
+
+**Retro**, short for retrospect, looks back at your sessions and suggests changes to your rules, skills and notes, so you don't have to correct the same thing twice. Once a day it reads the sessions you've finished and puts its proposals in Lydra. Nothing changes until you say yes. Claude reads your Claude sessions and ChatGPT reads your ChatGPT sessions, each on your own plan. You choose the models and set the most calls it may use.
+
+You can also ask for a retro yourself, at the end of any session. [More about Retro](docs/retro.md) has the details.
+
+### Without the app
+
+Both tools also work on their own in Claude Code. You update them there yourself, and Retro runs only when you ask for it:
+
 ```bash
 claude plugin install lydra-band --marketplace Esi-Abolfazl/Lydra
-```
-
-If you already have usage-band, you don't have to do anything: it updates to Lydra Band and keeps your settings. Don't install both, or you get two bands. [More about Lydra Band](docs/lydra-band.md) covers the details pane and the account colors.
-
-**Retro**, short for retrospect, looks back at a session and suggests up to three changes to your rules. Nothing changes until you say yes.
-
-```bash
 claude plugin install retro --marketplace Esi-Abolfazl/Lydra
 ```
 
-Or, for Codex, Cursor and other agents:
+For Codex, Cursor and other agents, Retro is a skill:
 
 ```bash
 npx skills add Esi-Abolfazl/Lydra --skill retro
 ```
-
-Then ask for a retro at the end of a session. [More about Retro](docs/retro.md) has the setup for running it without asking.
 
 ## Work on Lydra
 

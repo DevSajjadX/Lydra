@@ -106,6 +106,8 @@ export interface Settings {
   syncIntervalSecs: number;
   logTimeFormat: LogTimeFormat;
   trayIcon: TrayIcon;
+  /** False until the first-launch step for the built-in tools is answered. */
+  toolsAccepted?: boolean;
 }
 
 /** settings.rs `LOG_TIME_FORMATS`. */
@@ -116,7 +118,7 @@ export type TrayIcon = "dragons" | "tile" | "border";
 /** Each style in its states. A `template` picture has no color of its own. */
 export type TrayPictures = Record<TrayIcon, { svg: string; template: boolean }[]>;
 
-export type SettingsPatch = Partial<Omit<Settings, "schemaVersion">>;
+export type SettingsPatch = Partial<Omit<Settings, "schemaVersion" | "toolsAccepted">>;
 
 export interface SettingsView {
   settings: Settings;
@@ -235,7 +237,7 @@ export interface HubJob {
   specHash: string | null;
   /** A pending change: an agent's edit waiting for approval. */
   change: { job: JobSpec; addedBy: Origin | null; created: string; hash: string } | null;
-  run: { lastRunAt: string | null; lastExit: string | null; nextRunAt: string | null; interrupted: boolean; recent?: RunRecord[] };
+  run: { lastRunAt: string | null; lastExit: string | null; lastOkAt?: string | null; nextRunAt: string | null; interrupted: boolean; recent?: RunRecord[] };
   running: boolean;
 }
 
@@ -534,10 +536,39 @@ export interface ReviewView {
 export type ReviewSent = Omit<ReviewView, "data"> & { data: ReviewScript | null };
 
 export type ReviewOp =
-  | { op: "view" | "preview" | "models" | "stop" | "disable" | "takeOver" }
+  | { op: "view" | "preview" | "models" | "stop" | "disable" | "takeOver" | "download" }
   | { op: "set"; patch: ReviewPatch }
   | { op: "note"; id: string; by: Reviewer; words: string }
   | { op: "drop" | "undo" | "apply"; id: string; by: Reviewer }
   | { op: "run"; mode: ReviewMode }
   | { op: "schedule"; time: string }
   | { op: "enable"; patch?: ReviewPatch; time?: string };
+
+// ---- Built-in tools (tools/delivery.rs). ----
+export interface ToolState {
+  version: string | null;
+  /** A higher version Lydra can install. */
+  newer: string | null;
+  /** Null when Claude did not say. Always null for Retro: `ReviewView` says it. */
+  on: boolean | null;
+  /** Asked for, and not installed yet. */
+  wanted: boolean;
+  /** An install or update runs. */
+  working: boolean;
+  problem: string | null;
+}
+export interface ToolsView {
+  /** False on Windows: then the rest says nothing. */
+  supported: boolean;
+  accepted: boolean;
+  /** The `claude` command is here. */
+  claude: boolean;
+  band: ToolState | null;
+  retro: ToolState | null;
+}
+export type ToolName = "lydra-band" | "retro";
+export type ToolsOp =
+  | { op: "view" | "check" }
+  | { op: "accept"; band: boolean; retro: boolean }
+  | { op: "set"; tool: ToolName; on: boolean }
+  | { op: "update"; tool: ToolName };
