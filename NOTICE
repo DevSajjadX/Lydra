@@ -3,6 +3,9 @@ Copyright (c) 2026 Esi Abolfazl
 
 Licensed under the MIT License. See LICENSE.
 
+Exception: tools/lydra-review-automation is not under the MIT License. Its terms
+are in tools/lydra-review-automation/LICENSE.md.
+
 Third-party code
 ----------------
 
