@@ -275,10 +275,13 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, ot
             <MoveTo a={a} groups={groups} onSetGroup={onSetGroup} moving={moving} off={removing != null} onStray={named("move")}
               dropQuestion={askRemove} onLayer={(layer) => { setMove(layer); if (layer.confirm) setAskRemove(false); }} />
           )}
-          <div className="fact">
-            <span>Label and color</span>
-            <button ref={editBtn} type="button" className="btn fact-btn" aria-label="Edit label and color" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setEditing(true); nudge(1, ".pane-form"); } }}>Edit</button>
-          </div>
+          {/* The label belongs to the login, so an edit here would change the other account too. */}
+          {!a.sameLogin && (
+            <div className="fact">
+              <span>Label and color</span>
+              <button ref={editBtn} type="button" className="btn fact-btn" aria-label="Edit label and color" aria-disabled={busy || undefined} onClick={() => { if (!busy) { setEditing(true); nudge(1, ".pane-form"); } }}>Edit</button>
+            </div>
+          )}
         </div>
         {a.removable && remove.button}
       </div>

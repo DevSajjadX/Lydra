@@ -5,7 +5,8 @@ use super::status::{AccountStatus, Source};
 /// The rule, in one place. Only the 5-hour and 7-day rows count; per-model rows are ignored.
 ///
 /// - An account is a candidate when it is resolved, its state is "ok" and it has a 5-hour or a 7-day row.
-///   Anything else (unresolved, no data, unreadable) never gets the badge.
+///   Anything else (unresolved, no data, unreadable) never gets the badge. Nor does an account that shares its
+///   login with another one: its numbers may be the other's.
 /// - A candidate is blocked when a counted row is at 100% or more. A blocked account never wins.
 /// - Room left is the lower of (100 - 5-hour pct) and (100 - 7-day pct). In a usage-band reading a
 ///   window past its reset is dropped, so a missing row means that window reset: 0% used. Without
@@ -41,7 +42,7 @@ struct Cand {
 
 impl Cand {
     fn of(a: &AccountStatus) -> Option<Cand> {
-        if !a.resolved || a.state != "ok" {
+        if !a.resolved || a.same_login.is_some() || a.state != "ok" {
             return None;
         }
         let row = |kind: &str| a.limits.iter().find(|r: &&LimitRow| r.kind == kind);

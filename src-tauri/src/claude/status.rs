@@ -127,10 +127,15 @@ fn one(
     a: &Account,
 ) -> AccountStatus {
     let uuid = accounts::uuid(a);
-    let frame = uuid
-        .as_deref()
-        .and_then(|u| frames::read(&frames::frame_path(inp.config_dir, u)))
-        .unwrap_or_else(|| default_frame(&a.name, i));
+    let same_login = accounts::same_login(inp.accounts, a).map(|o| o.name.clone());
+    // A frame belongs to a login. On a shared one it would give both accounts the same label, so each shows its name.
+    let frame = if same_login.is_some() {
+        frames::Frame { label: String::new(), side: Side::Off, ..default_frame(&a.name, i) }
+    } else {
+        uuid.as_deref()
+            .and_then(|u| frames::read(&frames::frame_path(inp.config_dir, u)))
+            .unwrap_or_else(|| default_frame(&a.name, i))
+    };
     let band = uuid
         .as_deref()
         .map(|u| limits::read(&limits::limits_path(inp.config_dir, u), inp.now_ms));
@@ -143,7 +148,7 @@ fn one(
         solid: frame.solid,
         side: frame.side,
         resolved: uuid.is_some(),
-        same_login: accounts::same_login(inp.accounts, a).map(|o| o.name.clone()),
+        same_login,
         plan: None,
         new_count: running
             .get(&real_path(&a.data_dir))
