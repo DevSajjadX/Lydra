@@ -5,7 +5,7 @@
 import { fmtSpan } from "./format";
 import type { AccountStatus, LimitRow } from "./types";
 
-export type AttentionKind = "unresolved" | "out" | "nearly";
+export type AttentionKind = "unresolved" | "shared" | "out" | "nearly";
 
 export interface AttentionItem {
   kind: AttentionKind;
@@ -24,13 +24,13 @@ function rowItem(r: LimitRow): { kind: AttentionKind; text: string } | null {
   return null;
 }
 
-const ORDER: AttentionKind[] = ["unresolved", "out", "nearly"];
+const ORDER: AttentionKind[] = ["unresolved", "shared", "out", "nearly"];
 
 export function attentionFor(a: AccountStatus): AttentionItem[] {
   const item = (kind: AttentionKind, text: string): AttentionItem => ({ kind, text });
   if (!a.resolved) return [item("unresolved", "Sign in to this account in Claude")];
-  if (a.state !== "ok") return [];
-  const out: AttentionItem[] = [];
+  const out = a.sameLogin ? [item("shared", `Same login as ${a.sameLogin}`)] : [];
+  if (a.state !== "ok") return out;
   for (const r of a.limits) {
     const x = rowItem(r);
     if (x) out.push(item(x.kind, x.text));

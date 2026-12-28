@@ -207,6 +207,7 @@ mod tests {
             use_next,
             running: false,
             tasks: vec![],
+            same_login: None,
         }
     }
 

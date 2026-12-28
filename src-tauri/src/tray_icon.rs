@@ -255,6 +255,7 @@ mod tests {
             use_next: false,
             running: false,
             tasks: vec![],
+            same_login: None,
         }
     }
 

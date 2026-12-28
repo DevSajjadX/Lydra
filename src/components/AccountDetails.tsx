@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isolate, shownName, updatedText } from "../format";
 import { cronText, dateText } from "../hub";
 import type { AccountStatus, Task } from "../types";
-import { Chip, displayOrder, OpenButton, problemOf, SIGN_IN_NOTE, signInNote } from "./Accounts";
+import { Chip, displayOrder, OpenButton, problemOf, SAME_LOGIN_NOTE, SIGN_IN_NOTE, signInNote } from "./Accounts";
 import FrameEditor from "./FrameEditor";
 import LimitRow from "./LimitRow";
 import MoveTo, { type GroupInfo } from "./MoveTo";
@@ -235,9 +235,10 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, ot
       <div className="details">
         {/* The row's copy is the alert, except in one column, where the row is hidden. */}
         {openError && <p ref={openErr} className="open-error" role={alone ? "alert" : undefined}>{openError}</p>}
-        {!a.resolved && (
+        {(!a.resolved || a.sameLogin) && (
           <div>
             <p className="hot-text">{s!.text}</p>
+            {a.sameLogin && <p className="dim">{SAME_LOGIN_NOTE}</p>}
             {note && <p className="dim">{SIGN_IN_NOTE}</p>}
           </div>
         )}
@@ -251,7 +252,7 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, ot
             </div>
           </section>
         ) : (
-          a.resolved && <p className={s?.cls === "hot" ? "hot-text" : "dim"}>{s?.text}</p>
+          a.resolved && !a.sameLogin && <p className={s?.cls === "hot" ? "hot-text" : "dim"}>{s?.text}</p>
         )}
         {(a.at != null || (a.state === "ok" && a.source === "history")) && (
           <div className="dim read-at">

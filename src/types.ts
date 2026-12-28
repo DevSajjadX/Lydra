@@ -48,6 +48,8 @@ export interface AccountStatus {
   side: "off" | "left" | "right";
   /** False while Claude's config.json has no account uuid. */
   resolved: boolean;
+  /** The name of another account with the same Claude login; null when the login is its own. */
+  sameLogin: string | null;
   plan: string | null;
   newCount: number;
   /** When the reading was taken, ms since the epoch. */
@@ -71,6 +73,8 @@ export interface LastSync {
   atMs: number;
   ok: boolean;
   dry: boolean;
+  /** It paused because two accounts have the same login. */
+  sharedLogin?: boolean;
 }
 
 export interface StatusPayload {

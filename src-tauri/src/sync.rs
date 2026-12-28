@@ -2,12 +2,12 @@
 use crate::claude::accounts::{self, Account};
 use crate::claude::environments::{forget_left, sync_environments};
 use crate::claude::process::{running_roots, ProcessSource};
-use crate::claude::records::{prune_dupes, prune_overwritten, sync_records};
+use crate::claude::records::{forget_bases, prune_dupes, prune_overwritten, sync_records};
 use crate::claude::resolve::{resolve, Resolution};
 use crate::claude::runctl::{acquire, guard_notify, State};
 use crate::claude::scratch::{link_scratch, repair, split_groups};
 use crate::claude::{root_key, utc_date, Counts, Ctx, Pair, SyncPaths};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -37,6 +37,8 @@ pub enum SyncStatus {
     /// A lock is held: another Lydra run or the old agent-setup sync.
     Busy,
     Paused(String),
+    /// Two accounts of a group are signed in to the same Claude login.
+    SharedLogin(String),
     /// Fewer than 2 resolved roots.
     Idle,
     InvalidAccounts(String),
@@ -125,6 +127,14 @@ fn pass_locked(
     let (mut groups, mut paused) = (vec![], None);
     for (name, members) in accounts::sync_groups(&cfg.accounts) {
         let mut pairs = vec![];
+        if let Some((a, b)) = members.iter().find_map(|a| Some((*a, accounts::same_login(members.iter().copied(), a)?))) {
+            // Syncing would fill one account's folder with the other's sessions.
+            let m = format!("{} and {} use the same Claude login", a.name, b.name);
+            let notice = format!("{m}. Sync is paused until you sign in to the right account.");
+            guard_notify(&sp, &utc_date(cfg.now), &m, &notice, notifier, log)?;
+            paused = Some(SyncStatus::SharedLogin(m));
+            continue;
+        }
         for a in members {
             match resolve(&a.data_dir, &seen) {
                 Resolution::Folder(f) => pairs.push(Pair {
@@ -134,8 +144,9 @@ fn pass_locked(
                 }),
                 Resolution::Skipped(m) => log(&m),
                 Resolution::Paused(m) => {
-                    guard_notify(&sp, &utc_date(cfg.now), &a.data_dir, notifier, log)?;
-                    paused = Some(m);
+                    let notice = "The Claude session layout changed. Session sync is paused.";
+                    guard_notify(&sp, &utc_date(cfg.now), &m, notice, notifier, log)?;
+                    paused = Some(SyncStatus::Paused(m));
                 }
             }
         }
@@ -148,14 +159,33 @@ fn pass_locked(
         st.resolved_roots = now_seen.into_iter().collect();
         st.save(&sp)?;
     }
-    if let Some(m) = paused {
-        return Ok(end(SyncStatus::Paused(m)));
+    if let Some(status) = paused {
+        return Ok(end(status));
     }
     groups.retain(|(_, p)| p.len() >= 2);
     let environments_on = |name: &str| cfg.environment_groups.contains(&accounts::group_key(name));
     if !cfg.dry {
-        // A group that is off is forgotten, so turning it on again joins the lists and deletes nothing.
-        forget_left(&cfg.paths, groups.iter().filter(|(n, _)| environments_on(n)))?;
+        // The history (bases, environment lists) is what each folder held after the last pass with this group. An
+        // account that signed in to another login, or came back to its group, is behind: against the others' history its
+        // old records would read as fresh edits. So a group with such an account starts its history again.
+        let folders: BTreeMap<_, _> = groups
+            .iter()
+            .flat_map(|(name, pairs)| pairs.iter().map(move |p| (name, p)))
+            .map(|(name, p)| (root_key(&p.root), (accounts::group_key(name), p.folder.to_string_lossy().into_owned())))
+            .collect();
+        let mut st = State::load(&sp);
+        let moved = |pairs: &[Pair]| {
+            pairs.iter().map(|p| root_key(&p.root)).any(|k| st.folders.get(&k) != folders.get(&k))
+        };
+        for p in groups.iter().filter(|(_, p)| moved(p)).flat_map(|(_, p)| p) {
+            forget_bases(&cfg.paths, &p.id)?;
+        }
+        // A group that is off is forgotten too, so turning it on again joins the lists and deletes nothing.
+        forget_left(&cfg.paths, groups.iter().filter(|(n, p)| environments_on(n) && !moved(p)))?;
+        if st.folders != folders {
+            st.folders = folders;
+            st.save(&sp)?;
+        }
     }
     // Every account, not only the grouped ones: one that left a group still has links to split.
     let roots: Vec<PathBuf> = cfg.accounts.iter().map(|a| a.data_dir.clone()).collect();
@@ -341,6 +371,48 @@ mod tests {
         e.cfg.now += 86400.0;
         run_pass(&e.cfg, &idle(), &note, &quiet);
         assert_eq!(seen.borrow().len(), 2);
+    }
+
+    /// A sign-in that lands in the wrong window must not spread sessions, and the way back must not undo newer edits.
+    #[test]
+    fn a_shared_login_pauses_and_a_return_brings_no_old_edits() {
+        let mut e = env();
+        let (pa, pb) = (rec(&e.a, "1", json!({"title": "old"})), rec(&e.b, "1", json!({"title": "old"})));
+        set_mtime(&pa, NOW - 100.0);
+        set_mtime(&pb, NOW - 100.0);
+        assert_eq!(pass(&e, &idle()).status, SyncStatus::Done);
+        // A renamed group keeps its history: the next pass finds the folders as they were.
+        let sp = e.cfg.paths.state_file();
+        let mut st = State::load(&sp);
+        st.rename_group("Main", "Team");
+        st.save(&sp).unwrap();
+        e.cfg.accounts.iter_mut().for_each(|a| a.group = Some("Team".into()));
+        pass(&e, &idle());
+        assert_eq!(State::load(&sp).folders, st.folders);
+
+        let cfg = e.cfg.accounts[0].data_dir.join("config.json");
+        let sign_in = |acct: &str, org: &str| {
+            fs::create_dir_all(cfg.with_file_name("claude-code-sessions").join(acct).join("org")).unwrap();
+            fs::write(&cfg, json!({"lastKnownAccountUuid": acct, "lastActiveOrgUuid": org}).to_string()).unwrap();
+        };
+        let wrong = cfg.with_file_name("claude-code-sessions").join("acctB/org/local_1.json");
+        fs::write(e.cfg.accounts[1].data_dir.join("config.json"), r#"{"lastKnownAccountUuid":"acctB","lastActiveOrgUuid":"o"}"#).unwrap();
+
+        sign_in("acctB", "o");
+        assert!(matches!(pass(&e, &idle()).status, SyncStatus::SharedLogin(_)));
+        assert!(!wrong.exists(), "paused: nothing copied");
+
+        // Another workspace of the same email is a login of its own.
+        sign_in("acctB", "other");
+        assert_eq!(pass(&e, &idle()).status, SyncStatus::Done);
+        rec(&e.b, "1", json!({"title": "new"}));
+        set_mtime(&pb, NOW);
+        pass(&e, &idle());
+        assert_eq!(read(&wrong)["title"], "new");
+
+        sign_in("acctA", "o");
+        pass(&e, &idle());
+        assert_eq!((&read(&pa)["title"], &read(&pb)["title"]), (&json!("new"), &json!("new")));
     }
 
     // py: run: brand-new account does not pause the others, resolved_roots recorded

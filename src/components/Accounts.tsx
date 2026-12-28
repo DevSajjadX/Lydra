@@ -32,7 +32,7 @@ export function sectionsOf(p: StatusPayload) {
 /** No-break spaces inside "2d 6h" and "9 d", and before " ·", so a wrapped status line never splits a time or orphans a separator. */
 const keep = (t: string) => t.replace(/([dhm]) (?=\d)/g, "$1\u00a0").replace(/(\d) (?=[a-z])/g, "$1\u00a0").replace(/([dhm]|min) (?=ago\b)/g, "$1\u00a0").replace(/ ·/g, "\u00a0·");
 
-const STATUS_CLASS = { unresolved: "hot", out: "hot", nearly: "hot" } as const;
+const STATUS_CLASS = { unresolved: "hot", shared: "hot", out: "hot", nearly: "hot" } as const;
 
 /** The account's one most urgent problem (attention.ts), else why there are no numbers. */
 export function problemOf(a: AccountStatus): { cls: string; text: string } | null {
@@ -46,6 +46,8 @@ export function problemOf(a: AccountStatus): { cls: string; text: string } | nul
 export const SIGN_IN_NOTE = LINUX
   ? "Click Open here, then sign in within 10 minutes. After that, the browser opens your default account."
   : "Quit your other Claude windows before you sign in. The sign-in can open in another account.";
+
+export const SAME_LOGIN_NOTE = "One of the two has the wrong sign-in. Quit all Claude windows, open that account here, sign out in Claude, then sign in again.";
 
 /** Another account has a Claude window open. */
 export const othersRunning = (all: AccountStatus[], id: string) => all.some((o) => o.id !== id && o.running);

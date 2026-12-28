@@ -210,6 +210,14 @@ fn base_path(ctx: &Ctx, id: &str, local: &str) -> PathBuf {
     ctx.paths.bases().join(id).join(local)
 }
 
+/// Drops the account's bases. Without one, the newest whole record wins.
+pub fn forget_bases(paths: &super::SyncPaths, id: &str) -> io::Result<()> {
+    match fs::remove_dir_all(paths.bases().join(id)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 type Side = (Map<String, Value>, filetime::FileTime, Vec<u8>);
 
 fn activity(m: &Map<String, Value>) -> f64 {

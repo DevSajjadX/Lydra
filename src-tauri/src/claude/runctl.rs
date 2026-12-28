@@ -14,8 +14,12 @@ pub struct State {
     /// root -> session uuid -> epoch seconds the sync wrote it.
     #[serde(default)]
     pub written: BTreeMap<String, BTreeMap<String, f64>>,
+    /// The day of the last pause notices, then one line per reason that was notified that day.
     #[serde(default)]
     pub guard_notified: Option<String>,
+    /// root -> its sync group and session folder in the last pass. The saved bases belong to exactly these.
+    #[serde(default)]
+    pub folders: BTreeMap<String, (String, String)>,
 }
 
 impl State {
@@ -32,6 +36,14 @@ impl State {
             std::fs::create_dir_all(p)?;
         }
         super::write_bytes_atomic(&serde_json::to_vec(self)?, filetime::FileTime::now(), path)
+    }
+
+    /// A renamed group keeps its history.
+    pub fn rename_group(&mut self, from: &str, to: &str) {
+        let (from, to) = (super::accounts::group_key(from), super::accounts::group_key(to));
+        for (group, _) in self.folders.values_mut().filter(|(g, _)| *g == from) {
+            group.clone_from(&to);
+        }
     }
 
     /// Remember what the sync wrote per root; entries older than `keep` seconds drop.
@@ -87,24 +99,23 @@ pub fn acquire(paths: &[&Path], wait: Duration) -> io::Result<Option<RunLock>> {
     }
 }
 
-/// Logs the pause and, at most once per `today`, calls `notifier`. Returns whether it notified.
+/// Logs why sync pauses and, at most once per `today` and reason, calls `notifier`. Returns whether it notified.
 pub fn guard_notify(
     state_path: &Path,
     today: &str,
-    root: &Path,
+    why: &str,
+    notice: &str,
     notifier: &dyn Fn(&str),
     log: &dyn Fn(&str),
 ) -> io::Result<bool> {
-    log(&format!(
-        "layout changed under {}: session sync paused",
-        root.display()
-    ));
+    log(&format!("{why}: session sync paused"));
     let mut st = State::load(state_path);
-    if st.guard_notified.as_deref() == Some(today) {
+    let told = st.guard_notified.take().filter(|t| t.starts_with(today)).unwrap_or_else(|| today.to_string());
+    if told.lines().skip(1).any(|l| l == why) {
         return Ok(false);
     }
-    notifier("The Claude session layout changed. Session sync is paused.");
-    st.guard_notified = Some(today.to_string());
+    notifier(notice);
+    st.guard_notified = Some(format!("{told}\n{why}"));
     st.save(state_path)?;
     Ok(true)
 }
@@ -169,11 +180,11 @@ mod tests {
         let sp = t.path().join("state.json");
         let n = Cell::new(0);
         let note = |_: &str| n.set(n.get() + 1);
-        assert!(guard_notify(&sp, "20261129", Path::new("/r"), &note, &quiet).unwrap());
-        assert!(!guard_notify(&sp, "20261129", Path::new("/r"), &note, &quiet).unwrap());
+        assert!(guard_notify(&sp, "20261129", "changed", "Paused", &note, &quiet).unwrap());
+        assert!(!guard_notify(&sp, "20261129", "changed", "Paused", &note, &quiet).unwrap());
         assert_eq!(n.get(), 1);
         assert!(
-            guard_notify(&sp, "20261130", Path::new("/r"), &note, &quiet).unwrap(),
+            guard_notify(&sp, "20261130", "changed", "Paused", &note, &quiet).unwrap(),
             "next day notifies again"
         );
         assert_eq!(n.get(), 2);
@@ -188,7 +199,7 @@ mod tests {
             ..Default::default()
         };
         st.save(&sp).unwrap();
-        guard_notify(&sp, "d", Path::new("/r"), &|_| {}, &quiet).unwrap();
+        guard_notify(&sp, "d", "changed", "Paused", &|_| {}, &quiet).unwrap();
         assert_eq!(State::load(&sp).resolved_roots, vec!["/r"]);
     }
 

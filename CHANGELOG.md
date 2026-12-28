@@ -11,9 +11,11 @@ Format: one `## [version]` heading per release. The lines under it, until the ne
 - Linux: Lydra opens your Claude accounts, each in its own window.
 - Linux: jobs, notifications, channels, Needs You and machines work, and so does the `lydra` command. They run in the background as a systemd service for your user, and Lydra turns it on the first time you open it.
 - Windows: jobs, notifications, channels, Needs You and machines work, and so does the `lydra` command. They run in the background from your login on, and Lydra turns them on the first time you open it.
+- When a sign-in lands in the wrong Claude window, two accounts end up with the same login. Lydra now marks both in red, and a sync group with two such accounts pauses until each has its own login again.
 
 ## Upgrade notes
 
+- The first sync after the update starts its history again. If you changed the same session in two accounts just before it, the newer one wins. Lydra keeps a backup of the other.
 - If you start `lydrad` yourself on Linux, outside Docker, it now keeps its data in `~/.local/share/io.github.esi-abolfazl.lydra/hub`, not in `/data`. Set `LYDRA_HOME=/data` to keep the old folder. The Docker image doesn't change.
 
 ## [0.7.0]

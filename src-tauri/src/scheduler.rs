@@ -15,6 +15,8 @@ pub struct LastSync {
     pub at_ms: i64,
     pub ok: bool,
     pub dry: bool,
+    /// It paused because two accounts have the same login.
+    pub shared_login: bool,
     /// Text before " at <time>": "Synced", "Checked", "Dry run", "Sync paused", "Sync failed".
     #[serde(skip)]
     headline: &'static str,
@@ -32,7 +34,7 @@ pub fn describe(s: &SyncSummary, at_ms: i64) -> LastSync {
         SyncStatus::Idle => (true, "Checked", Some("nothing to sync".into())),
         SyncStatus::Busy => (true, "Checked", Some("another sync is running".into())),
         SyncStatus::Disabled(m) => (true, "Checked", Some(m.clone())),
-        SyncStatus::Paused(m) => (false, "Sync paused", Some(m.clone())),
+        SyncStatus::Paused(m) | SyncStatus::SharedLogin(m) => (false, "Sync paused", Some(m.clone())),
         SyncStatus::InvalidAccounts(m) => {
             (false, "Sync failed", Some(format!("invalid accounts: {m}")))
         }
@@ -42,6 +44,7 @@ pub fn describe(s: &SyncSummary, at_ms: i64) -> LastSync {
         at_ms,
         ok,
         dry: s.dry,
+        shared_login: matches!(s.status, SyncStatus::SharedLogin(_)),
         headline,
         note,
         counts: s.counts.clone(),

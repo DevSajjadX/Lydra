@@ -7,7 +7,7 @@ import { latest, type NeedsItem } from "../needsYou";
 import { MAC } from "../system";
 import type { AccountStatus, HubJob, LogTimeFormat, Machine, StatusPayload } from "../types";
 import type { HubData } from "../useHub";
-import { OpenButton, SIGN_IN_NOTE } from "./Accounts";
+import { OpenButton, SAME_LOGIN_NOTE, SIGN_IN_NOTE } from "./Accounts";
 import { failOf } from "./ChannelParts";
 import { ownerBlock } from "./HubViews";
 import { Command, Fact, PlaceLink } from "./Facts";
@@ -17,7 +17,7 @@ import { placeLabel } from "./Frame";
 import { Pane } from "./TwoPane";
 
 /** The details' heading. A sentence that can run long stays in the body. */
-export const headOf = (i: NeedsItem): string => (i.type === "file" ? "Accounts file" : i.type === "sync" ? "Sync failed" : i.head);
+export const headOf = (i: NeedsItem): string => (i.type === "file" ? "Accounts file" : i.type === "sync" ? i.text.split(" at ")[0] : i.head);
 
 export interface DetailProps {
   item: NeedsItem;
@@ -228,7 +228,7 @@ export default function NeedsDetails(p: DetailProps) {
     return (
       <Body arming={p.arming} action={main} note={failed}>
         <p className="hot-text">{status?.syncLine}</p>
-        <p className="dim">Accounts don't share their sessions until a sync works.</p>
+        <p className="dim">{status?.sync?.sharedLogin ? SAME_LOGIN_NOTE : "Accounts don't share their sessions until a sync works."}</p>
         <ShowIn item={item} onShow={onShow} />
       </Body>
     );

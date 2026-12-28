@@ -35,6 +35,8 @@ pub struct AccountStatus {
     pub side: Side,
     /// False while `config.json` has no `lastKnownAccountUuid`.
     pub resolved: bool,
+    /// The name of another account with the same Claude login: one of the two is in the wrong window.
+    pub same_login: Option<String>,
     pub plan: Option<String>,
     pub new_count: u32,
     /// When the reading was taken (ms since the epoch).
@@ -141,6 +143,7 @@ fn one(
         solid: frame.solid,
         side: frame.side,
         resolved: uuid.is_some(),
+        same_login: accounts::same_login(inp.accounts, a).map(|o| o.name.clone()),
         plan: None,
         new_count: running
             .get(&real_path(&a.data_dir))

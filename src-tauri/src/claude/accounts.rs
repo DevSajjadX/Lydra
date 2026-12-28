@@ -123,12 +123,25 @@ pub fn save(path: &Path, accts: &[Account]) -> Result<(), AccountsError> {
 
 /// The account's uuid: `lastKnownAccountUuid` of its `config.json`, or None while unknown.
 pub fn uuid(a: &Account) -> Option<String> {
+    login(a).map(|(uuid, _)| uuid)
+}
+
+/// The account's uuid and its workspace. One email can own two workspaces, so the uuid alone is not a whole login.
+fn login(a: &Account) -> Option<(String, Option<String>)> {
     let v: serde_json::Value =
         serde_json::from_slice(&std::fs::read(a.data_dir.join("config.json")).ok()?).ok()?;
-    v.get("lastKnownAccountUuid")?
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .map(String::from)
+    let text = |k: &str| v.get(k)?.as_str().filter(|s| !s.is_empty()).map(String::from);
+    Some((text("lastKnownAccountUuid")?, text("lastActiveOrgUuid")))
+}
+
+/// The first other account signed in to the same Claude account and workspace. A sign-in link that opens in the wrong
+/// window does this: it replaces that window's login.
+pub fn same_login<'a>(all: impl IntoIterator<Item = &'a Account>, a: &Account) -> Option<&'a Account> {
+    let own = login(a)?;
+    all.into_iter().find(|o| {
+        // An unknown workspace counts as the same one (fail closed).
+        o.id != a.id && login(o).is_some_and(|l| l.0 == own.0 && (l.1 == own.1 || l.1.is_none() || own.1.is_none()))
+    })
 }
 
 fn expand(s: &str, home: &Path) -> PathBuf {

@@ -392,6 +392,12 @@ pub fn rename_group(app: AppHandle, state: State<AppState>, from: String, to: St
         if let Err(e) = environments::rename_group(&state.paths, &from, &to) {
             state.log(&format!("environments.json: {e}"));
         }
+        let sp = state.paths.state_file();
+        let mut st = runctl::State::load(&sp);
+        st.rename_group(&from, &to);
+        if let Err(e) = st.save(&sp) {
+            state.log(&format!("state.json: {e}"));
+        }
     }
     state.request_sync();
     crate::tray::refresh(&app);
