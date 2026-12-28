@@ -681,9 +681,12 @@ export const register: Register = (on, options) => {
       const svg = bandSvg(grids, slot)
       const panel = look.account ? panelSvg(look.account, side, svg) : undefined
       const whole = panel ?? svg
-      const drawing = <Svg source={whole.source} width={whole.width} height={whole.height} alt={alt} />
+      const onDesktop = e.surface === 'desktop'
+      // The desktop makes a new picture for every drawing and shows its alt as text until the picture is in.
+      // So it gets none there: the Buttons' labels say the same to a screen reader.
+      const drawing = <Svg source={whole.source} width={whole.width} height={whole.height} alt={onDesktop ? '' : alt} />
       // VS Code and the mobile apps draw such a Button as its label, which is text over the cards.
-      if (e.surface !== 'desktop') return drawing
+      if (!onDesktop) return drawing
       // An Svg takes no clicks, so an invisible Button lies over each card. Not a Client: under load the desktop
       // misses a Client's load deadline and prints the reason over the cards until the next drawing.
       const tops = [...new Set(svg.boxes.map(b => b.y))].sort((a, b) => a - b)
@@ -704,7 +707,7 @@ export const register: Register = (on, options) => {
               return (
                 <Box key={`area-${c.tone}`} width={`${share(from + w, svg.width) - share(from, svg.width)}%`}>
                   <Button key={`card-${top}-${c.tone}`} plain label={label} onPress={() => openSection($, SECTION[c.tone])}>
-                    <Box><Svg source={blank(w, tall)} width={w} height={tall} alt={label} /></Box>
+                    <Box><Svg source={blank(w, tall)} width={w} height={tall} alt="" /></Box>
                   </Button>
                 </Box>
               )
