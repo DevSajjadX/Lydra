@@ -56,20 +56,27 @@ export function Seg<T extends string>({ label, value, options, disabled, onChang
 }
 
 /** A button in the list: a press meant for the row that stood here before is ignored. */
-function RowButton({ label, about, off, busy, onPress }: { label: string; about: string; off?: boolean; busy?: boolean; onPress: () => void }) {
+function RowButton({ label, about, off, busy, onPress }: { label: string; about: string; off?: boolean; busy?: boolean; onPress: () => Promise<unknown> }) {
   const [ref, settled] = useStill();
+  const name = `${label}, ${about}`;
   return (
-    <button ref={ref} type="button" className="btn fact-btn" aria-label={`${label}, ${about}`} disabled={off} aria-disabled={busy || undefined}
+    <button ref={ref} type="button" className="btn fact-btn" aria-label={name} disabled={off} aria-disabled={busy || undefined}
       onClick={(e) => {
         if (busy || !settled(e)) return;
         // The row leaves with the press: a key press keeps its place, on the next row or what follows the list.
+        const section = e.currentTarget.closest("section");
+        const buttons = () => Array.from(section?.querySelectorAll<HTMLElement>(".box .btn") ?? []);
+        let to: HTMLElement | null | undefined;
         if (e.detail === 0) {
-          const section = e.currentTarget.closest("section");
-          const all = Array.from(section?.querySelectorAll<HTMLElement>(".box .btn") ?? []);
+          const all = buttons();
           const at = all.indexOf(e.currentTarget);
-          (all[at + 1] ?? all[at - 1] ?? section?.querySelector<HTMLElement>("[data-opener]"))?.focus();
+          to = all[at + 1] ?? all[at - 1] ?? section?.querySelector<HTMLElement>("[data-opener]");
+          to?.focus();
         }
-        onPress();
+        // A failed press keeps its row: the focus goes back, so Return tries the same source again. After the render.
+        onPress().catch(() => setTimeout(() => {
+          if (to && document.activeElement === to) buttons().find((b) => b.getAttribute("aria-label") === name)?.focus();
+        }));
       }}>{label}</button>
   );
 }
@@ -113,7 +120,7 @@ function Gone() {
 }
 
 /** A token or field form, or the source picker with the state it sets each pick to. `busy`: which button saves. */
-type FormKind = { what: "secret" | "field"; filled: boolean; changed: boolean; busy?: "save" | "test"; error?: string } | { what: "picker"; mode: "on" | "off" };
+type FormKind = { what: "secret" | "field"; filled: boolean; changed: boolean; busy?: "save" | "test"; error?: string; /** The value itself is wrong, not the save. */ wrong?: boolean } | { what: "picker"; mode: "on" | "off" };
 /** The one open form. A save closes only the number it was started from. */
 type Form = (FormKind & { n: number }) | null;
 
@@ -268,7 +275,7 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
     if (!typed || typed.busy || !el || submitting.current || off || (typed.what === "field" && reading)) return;
     const value = el.value.trim();
     const wrong = typed.what === "field" ? fieldError(c.kind, value) : value ? null : `Enter the ${info.secret!.label.toLowerCase()}.`;
-    if (wrong) return setForm({ ...typed, error: wrong });
+    if (wrong) return setForm({ ...typed, error: wrong, wrong: true });
     const n = typed.n;
     const done = () => {
       focusNext.current = test ? "test" : "opener";
@@ -281,12 +288,12 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
       return;
     }
     submitting.current = true;
-    setForm({ ...typed, busy: test ? "test" : "save", error: undefined });
+    setForm({ ...typed, busy: test ? "test" : "save", error: undefined, wrong: undefined });
     try {
       await d.io.put(host, name, { kind: c.kind, [typed.what === "secret" ? "secret" : info.field!.key]: value }, "save", onScreen);
     } catch (e) {
       // Away from here, the line under the list says it.
-      if (mounted.current) setForm((f) => f && f.n === n && f.what !== "picker" ? { ...f, busy: undefined, error: String(e) } : f);
+      if (mounted.current) setForm((f) => f && f.n === n && f.what !== "picker" ? { ...f, busy: undefined, error: `Could not save: ${e}` } : f);
       return;
     } finally {
       submitting.current = false;
@@ -379,7 +386,7 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
   const typing = (e: { target: HTMLInputElement }) => {
     const value = e.target.value;
     const start = typed?.what === "field" ? own?.value ?? "" : "";
-    setForm((f) => f && f.what !== "picker" ? { ...f, filled: !!value.trim(), changed: value !== start, error: undefined } : f);
+    setForm((f) => f && f.what !== "picker" ? { ...f, filled: !!value.trim(), changed: value !== start, error: undefined, wrong: undefined } : f);
   };
 
   const notes = [...(d.notes[k] ?? []), ...(host === null ? d.copies : [])].filter((n) => n.delivered[name] !== undefined).sort((a, b) => (a.id < b.id ? 1 : -1)).slice(0, RECENT_MAX);
@@ -409,11 +416,11 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
               {/* Uncontrolled: a controlled input would copy what is typed into the DOM's value attribute. */}
               {typed.what === "secret" ? (
                 <label key="secret" className="field">New {info.secret!.label.toLowerCase()}
-                  <input ref={input} type="password" className="mono" autoComplete="off" autoFocus readOnly={!!typed.busy} aria-invalid={!!typed.error} aria-describedby={typed.error ? "setup-err" : "setup-hint"} onChange={typing} />
+                  <input ref={input} type="password" className="mono" autoComplete="off" autoFocus readOnly={!!typed.busy} aria-invalid={!!typed.wrong} aria-describedby={typed.error ? "setup-err" : "setup-hint"} onChange={typing} />
                 </label>
               ) : (
                 <label key="field" className="field">{info.field!.label}
-                  <input ref={input} className="mono" autoComplete="off" autoFocus readOnly={!!typed.busy || reading} aria-busy={reading || undefined} placeholder={reading ? "Loading…" : info.field!.placeholder} aria-invalid={!!typed.error} aria-describedby={typed.error ? "setup-err" : unread ? "setup-hint" : undefined} onChange={typing} />
+                  <input ref={input} className="mono" autoComplete="off" autoFocus readOnly={!!typed.busy || reading} aria-busy={reading || undefined} placeholder={reading ? "Loading…" : info.field!.placeholder} aria-invalid={!!typed.wrong} aria-describedby={typed.error ? "setup-err" : unread ? "setup-hint" : undefined} onChange={typing} />
                 </label>
               )}
               {typed.what === "secret" && <p id="setup-hint" className="dim hint">The machine keeps the token. Lydra never shows it again.</p>}
@@ -496,7 +503,7 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
           )}
 
           <section className="apart" aria-label="Remove">
-            <button type="button" className="btn danger" data-opener="remove" disabled={off} aria-disabled={saving || undefined} onClick={(e) => open(e.currentTarget, null, "remove")}>Remove channel…</button>
+            <button type="button" className="btn danger" data-opener="remove" disabled={off} aria-disabled={saving || confirm === "remove" || undefined} onClick={(e) => open(e.currentTarget, null, "remove")}>Remove channel…</button>
           </section>
         </div>
       </Pane>
@@ -580,7 +587,7 @@ function Exceptions({ d, host, channel, mode, listed, off, reported, here, onSou
             <div key={s.source} className="fact">
               <PlaceLink className="mono" onClick={() => onSource(host, s.source)}><span><Dotted id={s.source} /></span></PlaceLink>
               <RowButton label={mode === "off" ? "Turn back on" : "Turn off"} about={claimText(s.source)} off={off}
-                onPress={() => void d.io.setSource(host, s.source, channel, mode === "off" ? "on" : "off", here).catch(() => {})} />
+                onPress={() => d.io.setSource(host, s.source, channel, mode === "off" ? "on" : "off", here)} />
             </div>
           ))}
         </div>

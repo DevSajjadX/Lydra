@@ -219,6 +219,7 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
       action={actions}>
       <div className="details">
         {block && <p className="warn-text">{block}</p>}
+        {addOwner && !pending && !change && <PlaceLink onClick={onOpenMachines}>Open machine</PlaceLink>}
         {managed && (
           <>
             <p>Managed in Retro</p>
@@ -293,7 +294,7 @@ function JobOutput({ m, j, fmt }: { m: Machine; j: HubJob; fmt: LogTimeFormat })
   );
 }
 
-function LaunchdDetails({ row, a, fmt, decs, onDecide }: Props & { row: JobRow; a: AdoptedJob }) {
+function LaunchdDetails({ row, a, fmt, decs, onDecide, onChoose }: Props & { row: JobRow; a: AdoptedJob }) {
   const running = a.pid != null;
   const mine = decsOf(decs, row);
   const busy = mine.some((x) => x.state === "busy");
@@ -304,7 +305,12 @@ function LaunchdDetails({ row, a, fmt, decs, onDecide }: Props & { row: JobRow; 
     <Pane arm={`${running}`} note={noteOf(errorsOf(mine))}
       action={bar("run", running ? (busy ? "Stopping…" : "Stop") : busy ? "Starting…" : "Run now", () => onDecide(launchdTarget(a.label), act, () => api.hubAdoptedAct(a.label, act)), "primary", cant, busy)}>
       <div className="details">
-        {a.error ? <p className="hot-text">Could not read this launchd job: {a.error}</p>
+        {a.error ? (
+          <>
+            <p className="hot-text">Could not read this launchd job: {a.error}</p>
+            <div><button type="button" className="btn" onClick={onChoose}>Choose launchd jobs…</button></div>
+          </>
+        )
           : <p className={a.loaded ? "" : "warn-text"}>{!a.loaded ? "launchd hasn't loaded this job. Load it with launchctl, then start it here." : [running ? "Running" : "Not running", a.runs != null && `${a.runs} runs`, a.lastExit != null && `last exit\u00a0${a.lastExit}`].filter(Boolean).join(" · ")}</p>}
         <section aria-label="Output">
           <h3>Output</h3>

@@ -59,7 +59,7 @@ describe('rescan', () => {
     expect(text).toContain('↑ in 5k')
     expect(text).toContain('↓ out 2k')
     expect(text).toContain('agent 5m 1 turn')
-    expect(text).toContain('$ $3.00 ⌀ $3.00')
+    expect(text).toContain('$ $3.00 avg $3.00')
     await ui.unmount()
   })
 

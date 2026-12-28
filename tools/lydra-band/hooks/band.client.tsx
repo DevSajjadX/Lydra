@@ -4,9 +4,9 @@ import type { ClientSurface } from 'claude-code'
 
 import { ACCENT, ALERT, BAR_CELLS, GLYPH, SECTION, hit, gridsCells, layCells, tint } from './cells'
 import type { Placed } from './cells'
-import { CELL_H, CELL_W, STRIP_PX, pickWithLabel, stripColor, stripSvg, washOf } from './account'
+import { CELL_H, CELL_W, STRIP_PX, pickWithLabel, stripColor, stripSvg } from './account'
 import type { Look } from './account'
-import { brighter, level, shareWidth } from './pills'
+import { level, shareWidth } from './pills'
 import type { Column, Seg } from './pills'
 
 type Props = { layouts: Column[][][] } & Partial<Look>
@@ -48,8 +48,8 @@ export default function Band(props: Props, surface: ClientSurface<State>) {
   const seg = (s: Seg, accent: string, barExtra: number, k: number) => {
     if (s.kind === 'icon') return <Text key={`${k}`} color={s.dim ? undefined : accent} dimColor={s.dim}>{GLYPH[s.name] ?? '•'}</Text>
     if (s.kind === 'sep') return <Text key={`${k}`} dimColor>│</Text>
-    if (s.kind === 'text') return <Text key={`${k}`} bold={s.bold || s.warn} dimColor={s.dim} color={s.warn ? ALERT.warn : undefined}>{s.s}</Text>
-    if (s.kind === 'legend') return <Text key={`${k}`} color={brighter(meter(s.pct) ?? accent)}>■{s.s}</Text>
+    if (s.kind === 'text') return <Text key={`${k}`} bold={s.bold || s.warn} dimColor={s.dim} color={s.warn ? 'warning' : undefined}>{s.s}</Text>
+    if (s.kind === 'legend') return <Text key={`${k}`}>■{s.s}</Text>
     if (s.kind === 'spark') {
       const top = Math.max(...s.values, 0)
       const bars = s.values.map(v => SPARK[top > 0 ? Math.min(7, Math.round((v / top) * 7)) : 0]).join('')
@@ -60,12 +60,12 @@ export default function Band(props: Props, surface: ClientSurface<State>) {
     const at = (pct?: number) => (pct === undefined ? -1 : Math.min(w - 1, Math.round((pct / 100) * (w - 1))))
     const mark = at(s.mark)
     const color = meter(s.pct) ?? accent
-    // The session's cells: the last round(share) cells of the fill, bold in a brighter shade.
+    // The session's cells: the last round(share) cells of the fill, bold in the text color, which reads on light and dark.
     const segFrom = fill - Math.round(shareWidth(s.share, w, fill))
     return (
       <Text key={`${k}`}>
         {Array.from({ length: w }, (_, i) =>
-          i === mark ? <Text key={`${i}`} bold>┃</Text> : <Text key={`${i}`} color={i < fill ? (i >= segFrom ? brighter(color) : color) : undefined} bold={i >= segFrom && i < fill} dimColor={i >= fill}>━</Text>,
+          i === mark ? <Text key={`${i}`} bold>┃</Text> : <Text key={`${i}`} color={i < segFrom ? color : undefined} bold={i >= segFrom && i < fill} dimColor={i >= fill || s.faded}>━</Text>,
         )}
       </Text>
     )
@@ -96,7 +96,7 @@ export default function Band(props: Props, surface: ClientSurface<State>) {
   const height = laid.rows.length * CELL_H
   const strip = side && (Svg ? <Svg source={stripSvg(account, side, height)} width={STRIP_PX} height={height} alt={account.label} /> : <Box key="strip" width={1} backgroundColor={stripColor(account)} />)
   return (
-    <Box flexDirection="row" backgroundColor={washOf(account)}>
+    <Box flexDirection="row" backgroundColor={tint(account.color, '26')}>
       {side === 'left' && strip}
       <Box paddingX={1}>{rows}</Box>
       {side === 'right' && strip}

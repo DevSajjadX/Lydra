@@ -219,7 +219,7 @@ async fn enable<H: Hub>(ctx: &Ctx, hub: &H, patch: Option<Value>, time: Option<S
     let job = ours(ctx, &jobs)?;
     if let Some(old) = takeover::find(ctx, &jobs).await? {
         if old.active() || !takeover::taken(ctx, &old) {
-            return Err("An older automation runs on this Mac. Let Lydra manage it first.".into());
+            return Err("An older Retro runs on this Mac. Choose Move it to Lydra first.".into());
         }
     }
     private_dir(&data_dir(ctx))?;

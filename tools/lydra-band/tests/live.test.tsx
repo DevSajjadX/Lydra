@@ -273,7 +273,7 @@ describe('session share, scan to screen', () => {
     expect(x.seven).toBe(true)
     expect(x.bar5).toContain(`fill="${brighter(meterColor(14))}"`)
     expect(x.drawn).toContain('class="share"')
-    expect(x.drawn).toMatch(/class="t" style="fill:#[0-9a-f]{6}" x="[\d.]+" y="[\d.]+">≈14%</)
+    expect(x.drawn).toMatch(/class="t" x="[\d.]+" y="[\d.]+">≈14%</)
   })
 
   test('too few 5-hour spans for a confident rate: no share, on the 7-day limit either (its rate comes from the 5-hour one)', async ($, on) => {
@@ -281,7 +281,7 @@ describe('session share, scan to screen', () => {
     const x = await sources($)
     expect(x.five).toBe(false)
     expect(x.seven).toBe(false)
-    expect(x.drawn).not.toMatch(/class="t" style="fill:#[0-9a-f]{6}" x="[\d.]+" y="[\d.]+">≈14%</)
+    expect(x.drawn).not.toMatch(/class="t" x="[\d.]+" y="[\d.]+">≈14%</)
   })
 
   test('a scan that another run locked out (exit 3) runs no window query', async ($, on) => {

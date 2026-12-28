@@ -208,15 +208,22 @@ export default function MoveTo({ a, groups, onSetGroup, moving = false, off = fa
             <div className="mm-sep" role="separator" />
             {naming ? (
               <>
-                <div className="mm-new">
-                  <input type="text" className="mm-input" aria-label="New group name" placeholder="Group name" maxLength={32} autoFocus readOnly={busy} value={draft}
+                {/* Tab goes between the two: in a menu it would close it and lose the name. */}
+                <div className="mm-new" onKeyDown={(e) => {
+                  const to = e.key === "Tab" && Array.from(e.currentTarget.querySelectorAll<HTMLElement>("input, button:not(:disabled)")).find((x) => x !== e.target);
+                  if (!to) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  to.focus();
+                }}>
+                  <input type="text" className="mm-input" aria-label="New group name" placeholder="Group name" maxLength={32} autoFocus aria-describedby="new-group-hint" aria-invalid={!!createError || undefined} readOnly={busy} value={draft}
                     onChange={(e) => { setDraft(e.target.value); setCreateError(null); }}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void create(); } }} />
                   <button type="button" className="btn primary" disabled={createOff} aria-disabled={busy || undefined} onClick={() => void create()}>
                     {same && !current(same) ? `Move to ${same.name}` : "Create"}
                   </button>
                 </div>
-                <p className={`mm-hint${createError ? " hot-text" : ""}`}>{hint}</p>
+                <p id="new-group-hint" role={createError || same ? "alert" : undefined} className={`mm-hint${createError ? " hot-text" : ""}`}>{hint}</p>
               </>
             ) : (
               <button ref={newGroupBtn} type="button" className="mm-item" role="menuitem" onClick={() => setNaming(true)}>
@@ -229,9 +236,9 @@ export default function MoveTo({ a, groups, onSetGroup, moving = false, off = fa
         )}
       {confirm != null && target && (
         <div className="move-confirm">
-          <p>Move <bdi>{me}</bdi> to <bdi>{target.name}</bdi>? <WillShare names={[me, ...others(target).map((m) => m.name)]} environments={!!target.environments} /></p>
+          <p id="move-ask">Move <bdi>{me}</bdi> to <bdi>{target.name}</bdi>? <WillShare names={[me, ...others(target).map((m) => m.name)]} environments={!!target.environments} /></p>
           <div className="acts end">
-            <button ref={cancelBtn} type="button" className="btn" data-cancel="confirm" aria-disabled={busy || undefined} onClick={cancel}>Cancel</button>
+            <button ref={cancelBtn} type="button" className="btn" data-cancel="confirm" aria-describedby="move-ask" aria-disabled={busy || undefined} onClick={cancel}>Cancel</button>
             <button type="button" className="btn primary" aria-disabled={busy || undefined} data-busy={busy || undefined} onClick={() => void doConfirm()}>{busy ? "Moving…" : "Move"}</button>
           </div>
         </div>

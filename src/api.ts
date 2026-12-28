@@ -106,3 +106,10 @@ export const review = <T = null>(op: ReviewOp) => invoke<T>("review", { op });
 export const setupView = () => invoke<SetupView>("setup_view");
 /** `seen`: the current values of the asked keys, as the window showed them. */
 export const setupAct = (act: "approve" | "dismiss", hash: string, seen: Record<string, SetupValue>) => invoke<unknown>("setup_act", { act, hash, seen });
+
+/** The window's size in points. Asked of the window: with the page's outerWidth the macOS app never zoomed, and innerWidth changes with the zoom. */
+export const windowSize = async () => {
+  const [size, scale] = await Promise.all([invoke<{ width: number; height: number }>("plugin:window|inner_size"), invoke<number>("plugin:window|scale_factor")]);
+  return { width: size.width / scale, height: size.height / scale };
+};
+export const setZoom = (value: number) => invoke<void>("plugin:webview|set_webview_zoom", { value });

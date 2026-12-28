@@ -96,7 +96,8 @@ export function useStops(d: HubData, shown: boolean, refresh: () => void, say: (
 type Stops = ReturnType<typeof useStops>;
 
 /** The folder wraps after a slash. */
-const Folder = ({ path }: { path: string }) => (
+/** A path that breaks after a slash, not inside a name. */
+export const Folder = ({ path }: { path: string }) => (
   <span className="mono session-folder" dir="auto">{path.split("/").map((p, i) => <Fragment key={i}>{i > 0 && <>/<wbr /></>}{p}</Fragment>)}</span>
 );
 

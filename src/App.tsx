@@ -8,7 +8,7 @@ import NeedsDetails, { headOf, type DecisionKind, type Owned } from "./component
 import AddAccount from "./components/AddAccount";
 import { BackIcon, NeedsYouIcon, PlusIcon, SidebarIcon, UpdateIcon } from "./components/icons";
 import { PlaceMenu, placeLabel, PLACES, Sidebar, useLayout, type Marks, type Place } from "./components/Frame";
-import { NeedsList, NeedsStates, pendingReads, unreadNotices, type RowAct } from "./components/NeedsYou";
+import { NeedsList, NeedsStates, pendingReads, readErrors, unreadNotices, type RowAct } from "./components/NeedsYou";
 import { Callout, Empty, Failed, Loading } from "./components/Views";
 import { foldedJobs, needsYou, type NeedsItem } from "./needsYou";
 import Settings from "./components/Settings";
@@ -38,6 +38,7 @@ import { troubles } from "./components/reviewText";
 import Review, { hasPanes, reviewHead, type ReviewTab } from "./components/Review";
 import { checkForUpdate, downloadUpdate, installBeforeQuit, installUpdate, nextUpdatePhase, restartToUpdate, type UpdatePhase } from "./update";
 import type { Machine, SettingsPatch, SettingsView, StatusPayload } from "./types";
+import { useZoom } from "./zoom";
 
 const REFRESH_MS = 30_000;
 const UPDATE_EVERY_MS = 6 * 3_600_000;
@@ -165,6 +166,7 @@ export default function App() {
   addMachNow.current = addMach;
   const addMachN = useRef(0);
   /** The sidebar shows only its icons. */
+  useZoom();
   const [rail, setRail] = useState(() => localStorage.getItem("lydra.rail") === "1");
   useEffect(() => localStorage.setItem("lydra.rail", rail ? "1" : "0"), [rail]);
   const [chanQ, setChanQ] = useState("");
@@ -1207,6 +1209,8 @@ export default function App() {
   const openItem = (i: NeedsItem) => {
     const from = `needs/${i.id}`;
     if (i.place === "machines") return openMachine(i.host, from);
+    // A setup request names no row: its place opens as it is, Retro on Setup.
+    if (i.type === "setup") return go({ place: i.place, page: null, tab: i.place === "channels" ? lastTab.current : undefined, link: true }, () => { if (i.place === "review") setReviewTab("setup"); }, from);
     if (i.place === "review") {
       // A failed run is in Runs; a sign-out or a brand's problem is told in Setup.
       const signedOut = !!review.view && troubles(review.view).some((t) => t.by === i.name);
@@ -1921,7 +1925,10 @@ export default function App() {
     <TwoPane
       open={detailsOpen}
       label={item ? `${item.text} details` : undefined}
-      foot={<>{items.length > 0 && pendingReads(hub).length === 0 && <NoticeFoot onOpen={openMachine} onAll={() => goPlace("machines")} list={unreadNotices(items, hub)} />}{failLine}</>}
+      foot={<>{items.length > 0 && <NoticeFoot onOpen={openMachine} onAll={() => goPlace("machines")} list={[
+        ...readErrors(hub, error).map((text) => ({ key: text, text, hot: true, retry: () => void refreshAll() })),
+        ...(pendingReads(hub).length === 0 ? unreadNotices(items, hub) : []),
+      ]} />}{failLine}</>}
       list={
         <>
           <NeedsList items={items} folded={unfolded.current ? [] : folded} d={hub} failures={failures} selected={needs.selected} actOf={actOf} onSelect={select} onShow={show}
@@ -1989,7 +1996,7 @@ export default function App() {
               onReview={waitingFor(note) ? () => reviewNeed(note, waitingFor(note)!.id) : null}
               onChangeWhere={(source, host) => toSource(host, source, `note/${note.key}`)}
               fails={[deleteFail(note.key), markFail(note.key)].flatMap((c) => failedOf(c) ?? [])} />
-          ) : (
+          ) : noteBox.shown.length > 0 && (
             <div className="empty-state"><p className="dim">Select a notification</p></div>
           )}
         </>

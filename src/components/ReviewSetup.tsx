@@ -35,18 +35,18 @@ function notes(config: ReviewConfig, first: boolean) {
   const claude = !on.length || on.includes("claude");
   const { dailyProposals } = config.limits;
   return [
-    ["Why it's called Retro", "Retro is short for retrospect: looking back at the past to understand it and learn from it. That is what it does with your sessions. It finds what you had to correct or repeat, and suggests changes to your rules, skills and notes, so you repeat yourself less."],
+    ["What it does", "Retro is short for retrospect: looking back at the past to understand it and learn from it. That is what it does with your sessions. It finds what you had to correct or repeat, and suggests changes to your rules, skills and notes, so you repeat yourself less."],
     ["How it works", both
       ? "Once a day, Claude reads your Claude sessions and ChatGPT reads your ChatGPT sessions, those you left more than 3 hours ago. A weekly and a monthly review look for repeats and conflicts."
       : `Once a day, ${one.name} reads the ${one.name} sessions you left more than 3 hours ago. A weekly and a monthly review look for repeats and conflicts.`],
     ["Who sees your sessions", promise(on)],
-    ["What it reads", `Your messages, and the end of the agent's reply before each one. Also your rule files, skills and notes. ${both
+    ["What it reads", `Your messages, and the end of the agent's reply before each one. Also your rule files, agent files, skills and notes. ${both
       ? "Claude sessions go to Claude through the claude command on this Mac, ChatGPT sessions to ChatGPT through the codex command."
       : `This text goes to ${one.name} through the ${one.command} command on this Mac.`}`],
     ["What it costs", `${both
       ? on.map((by) => `${WHO[by].name} calls use ${WHO[by].plan}, with ${modelName(by, config[by].model)}.`).join(" ")
-      : `Each call uses ${one.plan}, with ${modelName(on[0] ?? "claude", config[on[0] ?? "claude"].model)}.`} Usually about 90 daily calls a month${both ? " for each" : ""}, plus about 6 weekly and monthly ones. You set the most ${both ? "each" : "it"} may use, 15 calls in a daily review at first.${first ? " You can choose another model in Setup." : ""}`],
-    ["When it finds more than your limit", `You see the highest level first, 3 a day at first. The rest is saved and comes up again in the next review${both ? " of the same sessions" : ""}. Sessions it did not reach wait too, oldest first.${both ? ` Each limit counts for Claude and for ChatGPT: with ${dailyProposals} daily proposals, you can get ${dailyProposals} from each.` : ""}`],
+      : `Each call uses ${one.plan}, with ${modelName(on[0] ?? "claude", config[on[0] ?? "claude"].model)}.`} Usually about ${Math.min(90, config.limits.dailyCalls * 30)} daily calls a month${both ? " for each" : ""}, plus about 6 weekly and monthly ones. You set the most ${both ? "each" : "it"} may use, 15 calls in a daily review at first.${first ? " You can choose another model in Setup." : ""}`],
+    ["When it finds more than your limit", `You see the highest level first, 3 a day at first. The rest is saved and comes up again in the next review${both ? " by Claude or ChatGPT, whichever found it" : ""}. Sessions it did not reach wait too, oldest first.${both ? ` Each limit counts for Claude and for ChatGPT: with ${dailyProposals} daily proposals, you can get ${dailyProposals} from each.` : ""}`],
     ["What it never does", "A review never changes your files. Lydra never reads your Claude or ChatGPT tokens. If you disable it, it stays disabled."],
     ["What stays on this Mac", "Proposals, answers and the log stay in a private folder. They can hold text from your sessions."],
     ["When you disable it", "No review runs and new Claude sessions stay quiet. Your proposals, answers and setup stay, and you can enable it again at any time."],
@@ -103,7 +103,7 @@ function Folders({ title, hint, rows, add, save, onTyped }: { title: string; hin
         <form ref={form} className="acts" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <input type="text" className="review-add mono" autoFocus aria-label={`${title}, path`} aria-invalid={!!error || undefined} aria-describedby={error ? errorId : undefined}
             placeholder="~/path" value={text} onChange={(e) => { setText(e.target.value); setError(null); }} />
-          <button type="submit" className="btn">Add</button>
+          <button type="submit" className="btn" aria-disabled={!text?.trim() || undefined}>Add</button>
           <Btn data-cancel="form" onClick={close}>Cancel</Btn>
         </form>
       ))}
@@ -129,9 +129,9 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
   const set = (patch: ReviewPatch) => act.run({ op: "set", patch }, "Saved.");
   // What was sent and has not been read back yet, so it shows at once and a second change builds on it.
   const [sent, setSent] = useState<Partial<ReviewFolders> & { notices?: boolean; claude?: ReviewBrand; chatgpt?: ReviewBrand }>({});
-  const send = <K extends keyof typeof sent>(key: K, value: (typeof sent)[K], patch: ReviewPatch) => {
+  const send = <K extends keyof typeof sent>(key: K, value: (typeof sent)[K], patch: ReviewPatch, run = act.run) => {
     setSent((s) => ({ ...s, [key]: value }));
-    return set(patch).finally(() => setSent((s) => (s[key] === value ? { ...s, [key]: undefined } : s)));
+    return run({ op: "set", patch }, "Saved.").finally(() => setSent((s) => (s[key] === value ? { ...s, [key]: undefined } : s)));
   };
   const shown: ReviewConfig = { ...config, claude: sent.claude ?? config.claude, chatgpt: sent.chatgpt ?? config.chatgpt };
   const on = brandsOn(shown);
@@ -139,15 +139,15 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
   const plans = both ? "your Claude plan and your ChatGPT plan" : WHO[on[0] ?? "claude"].plan;
   const readers = on.length ? named(on) : "Claude";
   const claude = !on.length || on.includes("claude");
+  // The other settings show their reason in their own row.
+  const notices = useAct(actions);
   const failed = act.error && <p className="hot-text" role="alert">{act.error}</p>;
-  const brandRow = row === "claude" || row === "chatgpt";
   // No setting is shown or changed while the file cannot be read: what is here then are defaults, not the saved ones.
   const lost = !!data?.noSettings;
 
   if (row === "status") {
     const last = data?.runs[0];
     const answers = view.older?.answers ?? data?.answered.length ?? 0;
-    const proposals = data ? data.proposals.length + data.saved.length : 0;
     return (
       <Pane arm={view.state} note={failed || undefined}
         action={older ? undefined : off
@@ -188,7 +188,8 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
               <p>{off ? `Disabled. No review runs. Applying a proposal still uses the plan of its sessions.` : lost ? "No review runs until Lydra can read the settings." : view.nextRunAt ? `On. The next review runs ${atText(view.nextRunAt)}.` : "On."}</p>
               <Section title={off ? "Kept for later" : "Now"}>
                 <div className="box facts">
-                  <Fact name="Proposals">{data?.unreadable ? "Can't be read" : proposals}</Fact>
+                  <Fact name="Proposals waiting">{data?.unreadable ? "Can't be read" : data?.proposals.length ?? 0}</Fact>
+                  <Fact name="Saved for later">{data?.unreadable ? "Can't be read" : data?.saved.length ?? 0}</Fact>
                   <Fact name="Answers">{data?.unreadable ? "Can't be read" : answers}</Fact>
                   {off ? <Fact name="Setup">Folders, schedule and notices</Fact> : (
                     <>
@@ -208,9 +209,9 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
   }
 
   return (
-    <Pane note={(!brandRow && failed) || undefined}>
+    <Pane note={notices.error ? <p className="hot-text" role="alert">{notices.error}</p> : undefined}>
       <div className="details">
-        {lost && <p className="warn-text">{view.problem ?? "Lydra can't read the settings."}</p>}
+        {lost && <p className="warn-text">{view.problem ?? "Lydra can't read the settings."} No review runs until this is fixed. Fix the file. Lydra reads it again by itself.</p>}
         {row === "schedule" && (
           <>
             <Section title="Reviews">
@@ -231,9 +232,9 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
                 <div className="row">
                   <div className="text">
                     <label htmlFor="review-notices">Tell me in a new Claude session</label>
-                    <span className="hint">{shown.chatgpt.on || data?.proposals.some((b) => b.by === "chatgpt") ? "When proposals from Claude sessions wait" : "When proposals wait"}, Claude says so at the start</span>
+                    <span id="review-notices-hint" className="hint">{shown.chatgpt.on || data?.proposals.some((b) => b.by === "chatgpt") ? "When proposals from Claude sessions wait" : "When proposals wait"}, Claude says so at the start</span>
                   </div>
-                  <input id="review-notices" type="checkbox" role="switch" checked={sent.notices ?? config.notices} disabled={older} onChange={(e) => void send("notices", e.target.checked, { notices: e.target.checked })} />
+                  <input id="review-notices" aria-describedby="review-notices-hint" type="checkbox" role="switch" checked={sent.notices ?? config.notices} disabled={older} onChange={(e) => void send("notices", e.target.checked, { notices: e.target.checked }, notices.run)} />
                 </div>
               </div>
             </Section>}
@@ -244,8 +245,8 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
         {!lost && row === "limits" && <Limits on={on} limits={config.limits} ranges={config.ranges} readOnly={older} save={(key, n) => set({ limits: { [key]: n } })} />}
         {!lost && row === "reads" && (
           <>
-            <p>{both ? "A review looks for changes in these places. Claude also looks at your agent files and Claude's memory notes, and may read other files in your home folder to check a finding. ChatGPT also looks at your Codex AGENTS.md, and reads only these places and the project folders of its sessions."
-              : on[0] === "chatgpt" ? "A review looks for changes in these places and your Codex AGENTS.md. ChatGPT reads only these and the project folders of your sessions."
+            <p>{both ? "A review looks for changes in these places. Claude also looks at your agent files and Claude's memory notes, and may read other files in your home folder to check a finding. ChatGPT also looks at your Codex AGENTS.md, and reads only these places, your agent files and the project folders of its sessions."
+              : on[0] === "chatgpt" ? "A review looks for changes in these places, your agent files and your Codex AGENTS.md. ChatGPT reads only these and the project folders of your sessions."
               : "A review looks for changes in these places, your agent files and Claude's memory notes. To check a finding, Claude may read other files in your home folder."} A review changes none of them.</p>
             {FOLDERS.map(([key, title, add]) => (
               <Folders key={key} title={title} add={add} rows={sent[key] ?? config.folders[key]} save={older ? undefined : (next) => send(key, next, { folders: { [key]: next } })}
@@ -253,7 +254,7 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
             ))}
           </>
         )}
-        {row === "about" && <><About config={shown} only={lost ? ["Why it's called Retro", "What it never does", "What stays on this Mac", "When you disable it"] : undefined} /><SetupWithAgent onAgents={onAgents} /></>}
+        {row === "about" && <><About config={shown} only={lost ? ["What it does", "What it never does", "What stays on this Mac", "When you disable it"] : undefined} /><SetupWithAgent onAgents={onAgents} /></>}
       </div>
     </Pane>
   );
@@ -314,9 +315,10 @@ export function FirstTime({ view, onAgents, ...actions }: ReviewActions & { view
   const act = useAct(actions);
   // Which commands are here: a brand without its command starts off. A failed read keeps both on.
   const [lists, setLists] = useState<ReviewModels | "failed" | null>(null);
-  useEffect(() => {
-    api.review<ReviewModels>({ op: "models" }).then((l) => setLists(l ?? "failed"), () => setLists("failed"));
-  }, []);
+  const look = () => api.review<ReviewModels>({ op: "models" }).then((l) => setLists(l ?? "failed"), () => setLists("failed"));
+  useEffect(() => void look(), []);
+  const [looking, setLooking] = useState(false);
+  const lacks = !!lists && lists !== "failed" && BRANDS.some((by) => !lists[by].found || lists[by].signedIn === false);
   const [chosen, setChosen] = useState<Partial<Record<Reviewer, boolean>>>({});
   const found = (by: Reviewer) => !lists || lists === "failed" || lists[by].found;
   const isOn = (by: Reviewer) => found(by) && (chosen[by] ?? true);
@@ -366,8 +368,9 @@ export function FirstTime({ view, onAgents, ...actions }: ReviewActions & { view
                 );
               })}
             </div>
+            {lacks && <div className="acts"><Btn busy={looking} onClick={() => { setLooking(true); void look().finally(() => setLooking(false)); }}>{looking ? "Checking…" : "Check again"}</Btn></div>}
           </Section>
-          <About config={shown} first only={["What it costs"]} />
+          <About config={badCalls ? shown : { ...shown, limits: { ...shown.limits, dailyCalls: Number(calls) } }} first only={["What it costs"]} />
           <Section title="Your daily limits">
             <div className="box facts">
               {field(`${calls_}${each}`, `${calls_} a day${each}`, calls, setCalls, badCalls)}
@@ -376,7 +379,7 @@ export function FirstTime({ view, onAgents, ...actions }: ReviewActions & { view
           </Section>
           <p className="dim small">When a review finds more, you get the highest level first and the rest waits for the next review.</p>
           <About config={shown} first only={["Who sees your sessions", "What it reads", "What it never does"]} />
-          <Folders title="Project folders (optional)" add="Add project folder…" rows={folders} save={async (next) => { setFolders(next); return null; }} onTyped={setTyped} />
+          <Folders title="Project folders (optional)" hint="Retro also looks for rules and notes to change in these folders." add="Add project folder…" rows={folders} save={async (next) => { setFolders(next); return null; }} onTyped={setTyped} />
           <SetupWithAgent onAgents={onAgents} />
         </div>
       </div>

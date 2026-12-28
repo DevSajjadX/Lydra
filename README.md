@@ -109,6 +109,8 @@ Updates install on their own. You can turn that off in Settings.
 
 With Lydra Band installed (see below), Lydra also shows when each limit resets, and warns you when you're on pace to run out before then.
 
+To make the text in Lydra larger, press Command and + (Ctrl and + on Windows and Linux). Command and 0 brings back the normal size.
+
 If you want the limits in a script, there's a small tool inside the app:
 
 ```bash

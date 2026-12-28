@@ -4,7 +4,7 @@ use crate::tools::{self, Op, CLAUDE_MODELS, TIME};
 use hub::setup_api::Changes;
 use serde_json::{json, Map, Value};
 
-const OLDER: &str = "An older automation runs on this Mac. Open Retro in Lydra and let Lydra manage it first.";
+const OLDER: &str = "An older Retro runs on this Mac. Open Retro in Lydra and choose Move it to Lydra first.";
 const BOTH_OFF: &str = "Keep one of them on, or disable Retro.";
 
 /// The listed choices, and the saved one when the list does not hold it (a full model name set by hand).
@@ -28,7 +28,7 @@ pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<V
     let config = &view["data"]["config"];
     let problem = view["problem"].as_str();
     match state {
-        "missing" => return (vec![], vec!["Open Retro in Lydra and download it.".into()]),
+        "missing" => return (vec![], vec!["Retro isn't on this Mac, and this version of Lydra can't download it yet.".into()]),
         "needsHub" => return (vec![], vec![problem.unwrap_or("Turn on the background hub in Lydra.").into()]),
         "needsClaude" => return (vec![], vec!["Install Claude Code or the codex command: Retro needs one of them.".into()]),
         _ if config.is_null() => {
@@ -44,7 +44,7 @@ pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<V
         f["locked"] = json!(locked);
         out.push(f);
     };
-    add("enabled", "Daily reviews", "bool", json!(state == "on"), "Runs a review each day and suggests changes to rules, skills and notes.", json!({}));
+    add("enabled", "Retro", "bool", json!(state == "on"), "Runs a review each day and suggests changes to rules, skills and notes.", json!({}));
     let time = view["time"].as_str().unwrap_or(TIME);
     add("time", "Review time", "time", json!(time), "When the daily review starts, in this Mac's time.", json!({}));
     add("notices", "Tell me in a new Claude session", "bool", config["notices"].clone(), "A new Claude session says that proposals wait.", json!({}));
@@ -88,7 +88,7 @@ pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<V
     let mut steps = vec![];
     // `help` is shown to the owner, so what only an agent needs is said here.
     if !matches!(state, "on" | "disabled") {
-        steps.push("Daily reviews were never on: review.time works only together with review.enabled=true.".to_string());
+        steps.push("Retro was never on: review.time works only together with review.enabled=true.".to_string());
     }
     if view["brands"]["claude"]["signedIn"] == false && config["claude"]["on"] == true {
         steps.push("Run claude in Terminal and sign in.".into());
@@ -117,7 +117,7 @@ pub fn ops(view: &Value, changes: &Changes) -> Result<Vec<Op>, String> {
         return Ok(vec![Op::Enable { patch, time }]);
     }
     if time.is_some() && !matches!(view["state"].as_str(), Some("on" | "disabled")) {
-        return Err("A review time needs Daily reviews to have been on. Dismiss this, then ask your agent to turn them on in the same request.".into());
+        return Err("A review time needs Retro to have been on. Dismiss this, then ask your agent to turn it on in the same request.".into());
     }
     let mut ops: Vec<Op> = patch.map(|patch| Op::Set { patch }).into_iter().collect();
     ops.extend(time.map(|time| Op::Schedule { time }));

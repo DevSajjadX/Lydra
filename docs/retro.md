@@ -2,7 +2,7 @@
 
 Retro is short for retrospect: looking back at the past to understand it and learn from it. That is what it does with your sessions. It finds what you had to correct or repeat, and suggests changes to your rules, skills and notes, so you repeat yourself less.
 
-To install Retro, see the [README](../README.md#lydra-band-and-retro).
+This page is about the skill you run in a session. To install it, see the [README](../README.md#lydra-band-and-retro).
 
 Ask for a retro at the end of a session (`/retro` in Claude Code, `/retro:retro` when it is installed as a plugin). The agent looks back for corrections you had to give twice and for friction. On the same pass, with no extra command, it checks the instruction files it loaded for rules that repeat each other, conflict, or name something that is gone. It proposes up to three changes to your rules, skills, commands or memory notes, session findings first:
 

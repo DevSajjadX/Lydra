@@ -118,6 +118,9 @@ under the window buttons, names are tooltips, and each count, number or dot is o
 
 Every form or page that replaces the details has a Back arrow left of its title, never only a Cancel at the bottom: the owner wants to return at once, from the top left. In one column the toolbar's Back does this. Both ask before a changed form closes.
 
+Command (Ctrl) plus and minus zoom the whole window from 100% to 200%, and 0 resets it. The size is kept. The page never
+gets smaller than 320 by 360, so a small window zooms less. The macOS window buttons keep their size, and their room with them.
+
 The toolbar is 52px high, the pinned action bar 56px. Spacing steps are 4, 8 and 12px.
 
 ## Elevation & Depth

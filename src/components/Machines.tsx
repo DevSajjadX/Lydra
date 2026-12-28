@@ -152,7 +152,7 @@ export function MachineDetails({ d, host, onRemove, onAgain, onShow, onRefresh }
     : m.state === "pin" ? bad("Certificate changed", `Lydra stopped talking to ${name}. If you did not reinstall it, do not trust it.`)
     : m.state === "refused" ? bad("Token rejected", `${name} no longer accepts it. Add it again with a new token.`)
     : m.state === "mismatch" ? <p className="chan-bad warn-text"><WarnIcon /><span>{versionText(m)} Its jobs are read only.</span></p>
-    : m.state === "error" || m.state === "down" ? <p className="hot-text">Could not read this machine: {claimText(m.error ?? "no reason was given")}</p>
+    : m.state === "error" || m.state === "down" ? <p className="chan-bad hot-text"><CircleXIcon /><span>Could not read this machine: {claimText(m.error ?? "no reason was given")}</span></p>
     : m.state === "offline" ? (
       <div>
         <p>{machineLine(m, seen).text}</p>

@@ -172,7 +172,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
 
   const cfg = { accountFrames: FRAMES, accountLabel: 'left' }
   // The desktop shows the account as a border in the strip color; the terminal as a wash.
-  const mark = surface === 'desktop' ? 'stroke=\\"#2563eb\\"' : '#293341'
+  const mark = surface === 'desktop' ? 'stroke=\\"#2563eb\\"' : '"backgroundColor":"#3b82f626"'
   for (const id of [undefined, 'ffffffff-0000-0000-0000-000000000000']) run(`no frame or label for ${id ?? 'no account'}`, cfg, id, s => { expect(s).not.toContain(mark); expect(s).not.toContain('WORK') })
   run('no frame: no panel, no zero-size boxes', {}, ID, s => {
     if (surface === 'desktop') expect(s).not.toContain('rx=\\"12\\"')

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useSettled } from "./useSettled";
 
 /** The details side: what scrolls, and the main action pinned under it. A form renders this itself. */
@@ -15,6 +15,7 @@ export function Pane({ children, action, note, arm, arming, version }: {
   arming?: boolean;
 }) {
   const settled = useSettled(arm ?? "");
+  const noteId = useId();
   // Off again when it has run: CSS would replay it on a fold that hides and shows the details.
   const [look, setLook] = useState({ arm, n: arming ? 1 : 0, on: !!arming });
   if (look.arm !== arm) setLook({ arm, n: look.n + 1, on: true });
@@ -43,8 +44,9 @@ export function Pane({ children, action, note, arm, arming, version }: {
     <>
       <div ref={scroll} className="pane-scroll" tabIndex={-1} role="region" aria-labelledby="pane-title" aria-label="Details"
         onInput={() => { if (opened.current) opened.current.typed = true; }}>{children}</div>
-      {note && <div className="pane-note">{note}</div>}
-      {action && <div ref={bar} className="pin" data-arming={look.on && arm !== undefined ? (look.n % 2 ? "a" : "b") : undefined} onAnimationEnd={() => setLook((l) => ({ ...l, on: false }))} onClickCapture={guard}
+      {note && <div id={noteId} className="pane-note">{note}</div>}
+      {/* Named by the question above it: the focus lands on its Cancel. */}
+      {action && <div ref={bar} className="pin" role={note ? "group" : undefined} aria-labelledby={note ? noteId : undefined} data-arming={look.on && arm !== undefined ? (look.n % 2 ? "a" : "b") : undefined} onAnimationEnd={() => setLook((l) => ({ ...l, on: false }))} onClickCapture={guard}
         // An ignored press moves no focus either.
         onMouseDownCapture={guard}>{action}</div>}
     </>

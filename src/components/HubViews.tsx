@@ -71,7 +71,7 @@ export function useHubFix(d: HubData, onChanged: () => void) {
 export function HubCallout({ d, onChanged, onOpen }: { d: HubData; onChanged: () => void; onOpen: () => void }) {
   const fix = useHubFix(d, onChanged);
   if (!fix) return null;
-  if (fix.starting) return <p className="dim hint" role="status">{fix.text}</p>;
+  if (fix.starting) return <p className="empty" role="status">{fix.text}</p>;
   return (
     <Callout hot={fix.hot} acts={(
       <>

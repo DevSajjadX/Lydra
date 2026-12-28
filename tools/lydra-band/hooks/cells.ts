@@ -107,8 +107,9 @@ export const SECTION: Record<Tone, string> = {
 export const ACCENT: Record<Tone, string> = {
   limit5h: '#5f9e7c',
   limit7d: '#8b74d6',
-  in: '#d0664f',
-  out: '#5aa45d',
+  // Neutral, as on the desktop: a red card means a limit is close.
+  in: '#8a8983',
+  out: '#8a8983',
   ctx: '#6478e0',
   time: '#4a93a8',
   cost: '#c29a2a',

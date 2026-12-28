@@ -148,7 +148,7 @@ export function EditForm({ m, j, gone, onDone, onCancel }: { m: Machine; j: HubJ
             </div>
             <label className="field">
               <span>Command</span>
-              <textarea className="mono" rows={Math.min(8, Math.max(2, argv.length + 1))} readOnly={fixedCmd} {...tie("cmd")} value={fixedCmd ? job.cmd.map((a) => JSON.stringify(a)).join("\n") : cmd} onChange={(e) => setCmd(e.target.value)} />
+              <textarea className={`mono${fixedCmd ? " fixed" : ""}`} rows={Math.min(8, Math.max(2, argv.length + 1))} readOnly={fixedCmd} {...tie("cmd")} value={fixedCmd ? job.cmd.map((a) => JSON.stringify(a)).join("\n") : cmd} onChange={(e) => setCmd(e.target.value)} />
               <span className="dim">{fixedCmd ? "This command has an argument the form can't edit safely. Ask the agent to change it." : "One argument per line. Lydra runs it without a shell."}</span>
               {under("cmd")}
             </label>

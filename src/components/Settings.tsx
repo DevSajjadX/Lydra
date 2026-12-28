@@ -123,15 +123,18 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
       }),
     );
   };
-  const failed = (key: keyof SettingsPatch) => errors[key] && <p className="result bad" role="alert">Could not save: {errors[key]}</p>;
+  const failed = (key: keyof SettingsPatch) => errors[key] && <p id={`${key}-err`} className="result bad" role="alert">Could not save: {errors[key]}</p>;
+
+  /** The hint and the save error that a control shows. */
+  const says = (key: keyof SettingsPatch, hint = true) => [hint && `${key}-hint`, errors[key] && `${key}-err`].filter(Boolean).join(" ") || undefined;
 
   const toggle = (id: string, title: string, hint: string, key: "showInDock" | "openAtLogin" | "autoUpdate", disabled = false) => (
     <div className="row">
       <div className="text">
         <label htmlFor={id}>{title}</label>
-        <span className="hint">{hint}</span>
+        <span id={`${key}-hint`} className="hint">{hint}</span>
       </div>
-      <input id={id} type="checkbox" role="switch" checked={s[key]} disabled={disabled} onChange={(e) => save(key, { [key]: e.target.checked })} />
+      <input id={id} type="checkbox" role="switch" aria-describedby={says(key)} checked={s[key]} disabled={disabled} onChange={(e) => save(key, { [key]: e.target.checked })} />
       {failed(key)}
     </div>
   );
@@ -159,9 +162,9 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
         <div className="row">
           <div className="text">
             <label htmlFor="log-times">{LABELS.logTimeFormat.label}</label>
-            <span className="hint">{LABELS.logTimeFormat.help}</span>
+            <span id="logTimeFormat-hint" className="hint">{LABELS.logTimeFormat.help}</span>
           </div>
-          <select id="log-times" value={s.logTimeFormat} onChange={(e) => save("logTimeFormat", { logTimeFormat: e.target.value as LogTimeFormat })}>
+          <select id="log-times" aria-describedby={says("logTimeFormat")} value={s.logTimeFormat} onChange={(e) => save("logTimeFormat", { logTimeFormat: e.target.value as LogTimeFormat })}>
             {LOG_TIMES.map(([v, label]) => (
               <option key={v} value={v}>{label}</option>
             ))}
@@ -176,15 +179,16 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
           <div className="text">
             <label htmlFor="interval">{LABELS.syncInterval.label}</label>
             {!syncEnabled ? (
-              <span className="hint">{WORDS.syncOff}</span>
+              <span id="syncIntervalSecs-hint" className="hint">{WORDS.syncOff}</span>
             ) : (
-              !syncActive && <span className="hint">Put 2 accounts in a group to sync.</span>
+              !syncActive && <span id="syncIntervalSecs-hint" className="hint">Put 2 accounts in a group to sync.</span>
             )}
           </div>
           <span className="acts">
             {syncEnabled && !syncActive && <button type="button" className="btn" onClick={onAccounts}>Open Accounts</button>}
             <select
               id="interval"
+              aria-describedby={says("syncIntervalSecs", !syncEnabled || !syncActive)}
               disabled={!syncEnabled || !syncActive}
               value={String(s.syncIntervalSecs)}
               onChange={(e) => save("syncIntervalSecs", { syncIntervalSecs: Number(e.target.value) })}

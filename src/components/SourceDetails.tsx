@@ -96,13 +96,11 @@ export default function SourceDetails({ d, host, source, onJob, onNotes, onAdd, 
     }
   };
 
-  const action = !orphan ? undefined : asking ? (
+  const action = orphan && asking && (
     <>
       <button key="cancel" type="button" className="btn aside" data-cancel="confirm" autoFocus disabled={busy} onClick={(e) => { if (e.detail <= 1) setAsking(false); }}>Cancel</button>
       <button key="remove" type="button" className="btn danger" disabled={offline} aria-disabled={busy || undefined} data-busy={busy || undefined} onClick={() => { if (!busy) void clear(); }}>{busy ? "Removing…" : "Remove settings"}</button>
     </>
-  ) : (
-    <button key="ask" type="button" className="btn danger" data-opener="clear" disabled={offline} onClick={(e) => { if (e.detail <= 1) { onEngaged(); setAsking(true); } }}>Remove settings…</button>
   );
 
   return (
@@ -118,7 +116,14 @@ export default function SourceDetails({ d, host, source, onJob, onNotes, onAdd, 
           {source.length > 48 && <p className="note-full mono"><Dotted id={source} /></p>}
           {from && <p className="dim">From {from}, sent by {host ?? thisComputer}</p>}
           {offline && <p className="warn-text">{blockText(m)}</p>}
-          {orphan ? <p>No job with this name</p> : (
+          {orphan ? (
+            <>
+              <p>No job with this name. Its channel settings are still saved.</p>
+              <section className="apart" aria-label="Remove">
+                <button type="button" className="btn danger" data-opener="clear" disabled={offline} aria-disabled={asking || undefined} onClick={(e) => { if (e.detail <= 1) { onEngaged(); setAsking(true); } }}>Remove settings…</button>
+              </section>
+            </>
+          ) : (
             <>
               <section aria-label="Links">
                 {hasJob && <PlaceLink onClick={() => onJob(jobHost, job!)}>Show job</PlaceLink>}

@@ -58,9 +58,9 @@ export function ConfirmDialog({ title, body, keep, act, onKeep, onAct }: Confirm
   useEffect(() => ref.current?.showModal?.(), []);
   return (
     // Escape stays here: an open menu listens on the document and would take it.
-    <dialog ref={ref} className="discard" aria-labelledby={id} onClose={onKeep} onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}>
+    <dialog ref={ref} className="discard" aria-labelledby={id} aria-describedby={`${id}-body`} onClose={onKeep} onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}>
       <h2 id={id}>{title}</h2>
-      <p>{body}</p>
+      <p id={`${id}-body`}>{body}</p>
       <div className="acts end">
         <button type="button" className="btn" autoFocus onClick={() => (ref.current?.close ? ref.current.close() : onKeep())}>{keep}</button>
         {act && <button type="button" className="btn danger" onClick={() => onAct?.(ref.current)}>{act}</button>}

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { claimText } from "../hub";
 import type { HubData } from "../useHub";
+import { MoreCue, useScrollCue } from "./ChannelParts";
 
 /** It stays mounted while closed: a save that still runs keeps its queue, and a later tick builds on it. */
 export default function LaunchdSheet({ open, d, onRead, onClose }: { open: boolean; d: HubData; onRead: () => Promise<void>; /** `added`: the labels this opening added to Jobs, in the order they were ticked. */ onClose: (added: string[]) => void }) {
@@ -44,6 +45,7 @@ export default function LaunchdSheet({ open, d, onRead, onClose }: { open: boole
   useEffect(() => {
     if (ready && document.activeElement?.matches(".sheet .btn.primary")) ref.current?.querySelector<HTMLElement>("input")?.focus();
   }, [ready]);
+  const { ref: list, more, measure } = useScrollCue<HTMLDivElement>([open, filter, fresh, d.adopted]);
   if (!open) return null;
   const closed = () => {
     setError(null);
@@ -100,7 +102,7 @@ export default function LaunchdSheet({ open, d, onRead, onClose }: { open: boole
           <button type="button" className="btn" onClick={() => void onRead()}>Try again</button>
         </div>
       ) : !fresh && <p className="empty">Loading launchd jobs…</p>}
-      <div className="sheet-list">
+      <div ref={list} className="sheet-list" onScroll={measure}>
         {!d.adopted ? null
           : labels.length === 0 ? <p className="empty">No launchd jobs in ~/Library/LaunchAgents.</p>
           : shown.length === 0 ? <p className="empty">Nothing matches “{filter.trim()}”.</p>
@@ -114,6 +116,7 @@ export default function LaunchdSheet({ open, d, onRead, onClose }: { open: boole
             </label>
           ))}
       </div>
+      <MoreCue n={more} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="acts end">
         <button type="button" className="btn primary" aria-disabled={pending > 0 || undefined} data-busy={pending > 0 || undefined} onClick={() => { if (pending) return; if (ref.current?.close) ref.current.close(); else closed(); }}>

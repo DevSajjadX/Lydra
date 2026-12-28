@@ -56,7 +56,7 @@ export default function FrameEditor({ a, onSave, onDone, onStray }: Props) {
             Label
             <input type="text" autoFocus readOnly={saving} value={label} aria-invalid={!valid} aria-describedby={valid ? undefined : hint} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }} />
           </label>
-          {!valid && <p className="hot-text field-hint" id={hint}>Use up to 16 characters, without : or ,</p>}
+          {!valid && <p className="hot-text field-hint" id={hint} role="alert">Use up to 16 characters, without : or ,</p>}
           {/* One radio group: one Tab stop, the arrows move and choose. */}
           <div className="swatches" role="radiogroup" aria-label="Color" onKeyDown={(e) => {
             const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

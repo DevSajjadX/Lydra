@@ -7,7 +7,8 @@ export type Seg =
   | { kind: 'text'; s: string; bold?: boolean; dim?: boolean; warn?: boolean }
   // mark: the clock's tick, 0 to 100 along the bar.
   // share: this session's part of the limit, in percent points: the fill's right end, brighter.
-  | { kind: 'bar'; pct: number; mark?: number; w?: number; share?: number }
+  // faded: a last known reading, not a live one.
+  | { kind: 'bar'; pct: number; mark?: number; w?: number; share?: number; faded?: boolean }
   | { kind: 'sep' }
   // legend: a swatch in the bar's session colour and the session's figure; pct is the bar's, which sets the colour.
   | { kind: 'legend'; s: string; pct: number }
@@ -24,11 +25,12 @@ export const WINDOWS: Record<string, number> = { five_hour: 5 * HOUR, seven_day:
 export const windowSpan = (kind: string): number | undefined => (kind.startsWith('seven_day_') ? WINDOWS.seven_day : WINDOWS[kind])
 
 export function fmtTokens(n: number): string {
-  const one = (x: number) => x.toFixed(1).replace(/\.0$/, '')
-  if (n >= 1e6) return `${one(n / 1e6)}M`
-  if (n >= 1e3) return `${one(n / 1e3)}k`
+  // From where one decimal would round to 1000 of a unit, the next unit takes over.
+  for (const [d, unit] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'k']] as const) if (n >= d * 0.99995) return `${(n / d).toFixed(1).replace(/\.0$/, '')}${unit}`
   return String(Math.round(n))
 }
+export const fmtUsd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export const fmtTurns = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`
 
 // Whole hours and days drop the empty unit: a reset at 2h reads "2h", not "2h 0m".
 export function fmtSpan(ms: number): string {
@@ -168,9 +170,8 @@ function drawLine(segs: Seg[], left: number, mid: number): string {
     } else if (s.kind === 'text') {
       out += `<text class="${s.warn ? 'w' : s.bold ? 'b' : s.dim ? 'd' : 't'}" x="${cx}" y="${mid + 4}">${esc(s.s)}</text>`
     } else if (s.kind === 'legend') {
-      const c = brighter(meterColor(s.pct))
-      out += `<rect class="share" fill="${c}" x="${cx}" y="${mid - SWATCH / 2}" width="${SWATCH}" height="${SWATCH}" rx="2"/>`
-      out += `<text class="t" style="fill:${c}" x="${cx + SWATCH + SWATCH_GAP}" y="${mid + 4}">${esc(s.s)}</text>`
+      out += `<rect class="share" ${shareFill(meterColor(s.pct))} x="${cx}" y="${mid - SWATCH / 2}" width="${SWATCH}" height="${SWATCH}" rx="2"/>`
+      out += `<text class="t" x="${cx + SWATCH + SWATCH_GAP}" y="${mid + 4}">${esc(s.s)}</text>`
     } else if (s.kind === 'spark') {
       const top = Math.max(...s.values, 0)
       s.values.forEach((v, k) => {
@@ -184,12 +185,14 @@ function drawLine(segs: Seg[], left: number, mid: number): string {
       const fill = (Math.min(100, Math.max(0, s.pct)) / 100) * bw
       const c = meterColor(s.pct)
       const id = `m${Math.round(cx)}-${Math.round(mid)}`
+      if (s.faded) out += '<g opacity=".5">'
       out += drawFill(id, c, cx, mid, bw, fill, s.share)
       if (s.mark !== undefined) {
         const mx = cx + (s.mark / 100) * bw
         // A small dot above the bar in the bar's own colour, its neck flaring smoothly into the top edge.
         out += `<path fill="${c}" d="${pin(mx, mid - 4, 2, 4, 0.6, 2.6)}"/>`
       }
+      if (s.faded) out += '</g>'
     }
     cx += segWidth(s) + SEG
   }
@@ -212,6 +215,10 @@ export const shareWidth = (share: number | undefined, bw: number, fill: number) 
 
 // 45% toward white: lighter than the fill even on grey.
 export const brighter = (c: string) => hex([1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) * 0.55 + 255 * 0.45))
+const darker = (c: string) => hex([1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) * 0.6))
+// The session's part of a bar: brighter than the fill on dark. On light that would look like the empty track, so it is darker there.
+export const shareFill = (c: string) => `fill="${brighter(c)}" style="--sd:${darker(c)}"`
+export const SHARE_CSS = '@media (prefers-color-scheme:light){.share{fill:var(--sd)}}'
 
 function drawFill(id: string, c: string, x: number, mid: number, bw: number, fill: number, share?: number): string {
   const y = mid - 4
@@ -226,7 +233,7 @@ function drawFill(id: string, c: string, x: number, mid: number, bw: number, fil
   const seg =
     sw > 0
       ? `<clipPath id="${id}c"><rect x="${x}" y="${y}" width="${w}" height="8" rx="4"/></clipPath>` +
-        `<rect class="share" fill="${brighter(c)}" clip-path="url(#${id}c)" x="${x + w - sw}" y="${y}" width="${sw}" height="8"/>`
+        `<rect class="share" ${shareFill(c)} clip-path="url(#${id}c)" x="${x + w - sw}" y="${y}" width="${sw}" height="8"/>`
       : ''
   return (
     groove +
@@ -239,17 +246,17 @@ function drawFill(id: string, c: string, x: number, mid: number, bw: number, fil
 
 function style(): string {
   const font = `ui-monospace,'SF Mono',Menlo,monospace`
-  let light = `.t,.b,.w{fill:#33322e;font:12px ${font}}.b,.w{font-weight:700}.d{fill:#8a8983;font:12px ${font}}.w{fill:#b97a12}.spark{fill:#a8831a;fill-opacity:.75}.sep{stroke:#1f1e1d;stroke-opacity:.2}.ic{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}`
-  let dark = `.t,.b{fill:#ecebe6}.d{fill:#9c9b95}.w{fill:#e9b44c}.spark{fill:#e0bb52;fill-opacity:.75}.sep{stroke:#fff;stroke-opacity:.2}`
+  let light = `.t,.b,.w{fill:#33322e;font:12px ${font}}.b,.w{font-weight:700}.d{fill:#62615b;font:12px ${font}}.w{fill:#855300}.spark{fill:#a8831a;fill-opacity:.75}.sep{stroke:#1f1e1d;stroke-opacity:.2}.ic{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}`
+  let dark = `.t,.b{fill:#ecebe6}.d{fill:#a8a7a1}.w{fill:#e9b44c}.spark{fill:#e0bb52;fill-opacity:.75}.sep{stroke:#fff;stroke-opacity:.2}`
   for (const [tone, [, ic, icDark]] of Object.entries(TONES)) {
     light += `.${tone}{--tone:${ic}}.${tone} .acc{fill:${ic}}.${tone} .ic{stroke:color-mix(in srgb,${ic} 70%,#000)}`
     dark += `.${tone} .acc{fill:${icDark}}.${tone} .ic{stroke:${icDark}}`
   }
   // On a light card the tile's dark corner and the icon's under-shadow read as a smudge: light mode drops them, dark mode puts them back.
-  light += `.bg{fill:#1f1e1d;fill-opacity:.06}.dot{fill-opacity:.07}.ic.dim{stroke:#8a8983;opacity:.55}.alert.warn .acc{fill:var(--al,#c08a1e)}.alert.warn .bg{fill:var(--al,#c08a1e);fill-opacity:.14}.alert.warn .ic:not(.dim){stroke:var(--al,#c08a1e)}.alert.hot .acc{fill:var(--al,#cf4a34)}.alert.hot .bg{fill:var(--al,#cf4a34);fill-opacity:.14}.alert.hot .ic:not(.dim){stroke:var(--al,#cf4a34)}.ic-sh{fill:none;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.lit{display:none}.alert.warn{--tone:var(--al,#c08a1e)}.alert.hot{--tone:var(--al,#cf4a34)}`
-  dark += `.ic.dim{stroke:#9c9b95}.alert.warn .acc{fill:var(--al,#e9b44c)}.alert.warn .bg{fill:var(--al,#e9b44c);fill-opacity:.14}.alert.warn .ic:not(.dim){stroke:var(--al,#e9b44c)}.alert.hot .acc{fill:var(--al,#ff7a63)}.alert.hot .bg{fill:var(--al,#ff7a63);fill-opacity:.14}.alert.hot .ic:not(.dim){stroke:var(--al,#ff7a63)}`
+  light += `.bg{fill:#1f1e1d;fill-opacity:.06}.dot{fill-opacity:.07}.ic.dim{stroke:#62615b;opacity:.8}.alert.warn .acc{fill:var(--al,#c08a1e)}.alert.warn .bg{fill:var(--al,#c08a1e);fill-opacity:.14}.alert.warn .ic:not(.dim){stroke:color-mix(in srgb,var(--al,#c08a1e) 55%,#000)}.alert.hot .acc{fill:var(--al,#cf4a34)}.alert.hot .bg{fill:var(--al,#cf4a34);fill-opacity:.14}.alert.hot .ic:not(.dim){stroke:color-mix(in srgb,var(--al,#cf4a34) 70%,#000)}.ic-sh{fill:none;stroke:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.lit{display:none}.alert.warn{--tone:var(--al,#c08a1e)}.alert.hot{--tone:var(--al,#cf4a34)}`
+  dark += `.ic.dim{stroke:#a8a7a1;opacity:.8}.alert.warn .acc{fill:var(--al,#e9b44c)}.alert.warn .bg{fill:var(--al,#e9b44c);fill-opacity:.14}.alert.warn .ic:not(.dim){stroke:var(--al,#e9b44c)}.alert.hot .acc{fill:var(--al,#ff7a63)}.alert.hot .bg{fill:var(--al,#ff7a63);fill-opacity:.14}.alert.hot .ic:not(.dim){stroke:var(--al,#ff7a63)}`
   dark += `.bg{fill:#fff;fill-opacity:.06}.ic-sh{stroke:#000;stroke-opacity:.3}.lit{display:inline}.dot{fill-opacity:.22}`
-  return `${light}@media (prefers-color-scheme:dark){${dark}}`
+  return `${light}@media (prefers-color-scheme:dark){${dark}}${SHARE_CSS}`
 }
 
 // A meter's colour: grey while there is room, then amber warming through orange to red as it

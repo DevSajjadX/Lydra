@@ -32,11 +32,13 @@ function useAgentApps() {
 
 function useInstall(tell: Tell, untell: Untell) {
   const here = useShown();
-  const busy = useRef(false);
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const install = async () => {
-    if (busy.current) return;
-    busy.current = true;
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
     setResult(null);
     try {
       setResult({ ok: true, text: `Installed at ${await api.installCli()}.` });
@@ -45,9 +47,10 @@ function useInstall(tell: Tell, untell: Untell) {
       setResult({ ok: false, text: String(e) });
       tell(here, other("install", `Could not install the command line tool. ${e}`));
     }
-    busy.current = false;
+    running.current = false;
+    setBusy(false);
   };
-  return { result, install, clear: () => setResult(null) };
+  return { busy, result, install, clear: () => setResult(null) };
 }
 
 /** Copy setup: it creates a missing token, then puts the setup text on the clipboard and on the page. */
@@ -98,9 +101,9 @@ function useCopySetup(reload: () => void, tell: Tell, untell: Untell) {
     box.current?.scrollIntoView?.({ block: "nearest" });
   }, [result, setup]);
   const shown = (result || setup) && (
-    <div ref={box}>
+    <div ref={box} className="setup-shown">
       {result && <p className={`result ${result.ok ? "ok" : "bad"}`} role="status">{result.text}</p>}
-      {setup && <pre className="log mono">{setup}</pre>}
+      {setup && <pre className="log mono" tabIndex={0} role="region" aria-label="Agent setup">{setup}</pre>}
     </div>
   );
   return { busy, copy, clear, shown, at };
@@ -109,7 +112,7 @@ function useCopySetup(reload: () => void, tell: Tell, untell: Untell) {
 /** The buttons of the empty Notifications and Jobs views, with their own list of apps. */
 export function CliButtonsAlone({ setupOnly, tell, untell }: { setupOnly?: boolean; tell: Tell; untell: Untell }) {
   const { apps, error, reload } = useAgentApps();
-  const { result, install } = useInstall(tell, untell);
+  const { busy, result, install } = useInstall(tell, untell);
   const setup = useCopySetup(() => void reload(), tell, untell);
   const [picking, setPicking] = useState(false);
   const toggle = () => {
@@ -135,7 +138,7 @@ export function CliButtonsAlone({ setupOnly, tell, untell }: { setupOnly?: boole
   return (
     <div className="cli">
       <div className="acts">
-        {!setupOnly && <button type="button" className="btn" onClick={() => void install()}>Install command line tool</button>}
+        {!setupOnly && <button type="button" className="btn" aria-disabled={busy || undefined} data-busy={busy || undefined} onClick={() => void install()}>{busy ? "Installing…" : "Install command line tool"}</button>}
         <button type="button" className="btn" aria-expanded={picking} aria-disabled={!!setup.busy || undefined} onClick={toggle}>Copy agent setup</button>
       </div>
       {picking && (
@@ -281,7 +284,7 @@ export default function AgentsPage({ leave, tell, untell }: {
         <div className="box">
           <div className="row">
             <span>lydra command</span>
-            <button type="button" className="btn" onClick={() => { fresh(); void install.install(); }}>Install command line tool</button>
+            <button type="button" className="btn" aria-disabled={install.busy || undefined} data-busy={install.busy || undefined} onClick={() => { if (install.busy) return; fresh(); void install.install(); }}>{install.busy ? "Installing…" : "Install command line tool"}</button>
           </div>
         </div>
         {install.result && <p className={`result ${install.result.ok ? "ok" : "bad"}`} role="status">{install.result.text}</p>}
@@ -325,7 +328,7 @@ export default function AgentsPage({ leave, tell, untell }: {
                     </div>
                     {confirm === a.slug && (
                       <div className="confirm fade-in">
-                        <p>
+                        <p id="revoke-ask">
                           {a.legacy
                             ? remote === false
                               ? <>Revoke the legacy token? Scripts and terminal agents that run <span className="code nowrap">lydra</span> without <span className="code nowrap">--app</span> stop reaching this hub. Give them an app token first.</>
@@ -334,7 +337,7 @@ export default function AgentsPage({ leave, tell, untell }: {
                         </p>
                         {refused && <p className="result bad" role="alert">{refused}</p>}
                         <div className="acts end">
-                          <button type="button" className="btn" data-cancel="confirm" autoFocus aria-disabled={!!busy || undefined} onClick={() => { if (busy) return; focus.current = `[data-revoke="${a.slug}"]`; setConfirm(null); fresh(); }}>Cancel</button>
+                          <button type="button" className="btn" data-cancel="confirm" aria-describedby="revoke-ask" autoFocus aria-disabled={!!busy || undefined} onClick={() => { if (busy) return; focus.current = `[data-revoke="${a.slug}"]`; setConfirm(null); fresh(); }}>Cancel</button>
                           <button type="button" className="btn danger" aria-disabled={acting || undefined} data-busy={busy === a.slug || undefined} onClick={(e) => { if (e.detail <= 1) void revoke(a); }}>
                             {busy === a.slug ? "Revoking…" : a.legacy ? "Revoke legacy token" : `Revoke ${a.name}`}
                           </button>

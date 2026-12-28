@@ -6,6 +6,8 @@ vi.mock("./api", () => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
   trayIcons: vi.fn(async () => null),
+  setZoom: vi.fn(async () => {}),
+  windowSize: vi.fn(async () => ({ width: 960, height: 720 })),
   syncNow: vi.fn(),
   openAccount: vi.fn(),
   saveFrame: vi.fn(),

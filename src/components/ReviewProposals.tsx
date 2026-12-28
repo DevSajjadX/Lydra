@@ -1,17 +1,30 @@
 // The details of one proposal (waiting or saved) and of one answered proposal.
 import { useEffect, useState } from "react";
 import type { ReviewAnswered, ReviewBox } from "../types";
+import { claimText, cmdText } from "../hub";
+import { CmdText } from "./CmdText";
 import { passDirty, useDirty } from "./Discard";
 import { Fact, Fold } from "./Facts";
 import { Btn, Section, useAct, useReturnFocus, type ReviewActions } from "./ReviewParts";
 import { dayLabel, LEVEL, LEVEL_MEANS, MODE, titleOfBox, WHO } from "./reviewText";
 import { Pane } from "./TwoPane";
 
+/** A heading of this length can be cut at its two lines, so the details repeat it in full. */
+const LONG_TITLE = 60;
+/** The text of a proposal comes from a model that read sessions: hidden characters show before it is applied. */
+const Files = ({ list }: { list: string[] }) => <>{list.map((f, i) => <span key={i}>{i > 0 && ", "}<CmdText text={cmdText([f], /^[A-Za-z0-9_@%+=:,./~-]+$/)} /></span>)}</>;
+
 const CHANGE_LABEL = { text: "Change", old: "Old text", new: "New text", quote: "Quote" } as const;
 
-function Body({ box, brand }: { box: ReviewBox; brand: boolean }) {
+function Body({ box, brand, waiting = false }: { box: ReviewBox; brand: boolean; waiting?: boolean }) {
   return (
     <>
+      {box.edits.length > 0 && (
+        <Section title="Your edits">
+          <div className="box">{box.edits.map((e, i) => <p key={i} dir="auto">{claimText(e)}</p>)}</div>
+          {waiting && <p className="dim small">Apply follows your words over the text below.</p>}
+        </Section>
+      )}
       {box.change.length > 0 && (
         <Section title="Change">
           <div className="box">
@@ -19,7 +32,7 @@ function Body({ box, brand }: { box: ReviewBox; brand: boolean }) {
               {box.change.map((c, i) => (
                 <div key={i} className="review-part">
                   <dt>{CHANGE_LABEL[c.kind]}</dt>
-                  <dd><span className={c.kind === "old" ? "was" : "now"}>{c.text}</span></dd>
+                  <dd dir="auto"><span className={c.kind === "old" ? "was" : "now"}>{claimText(c.text)}</span></dd>
                 </div>
               ))}
             </dl>
@@ -28,15 +41,10 @@ function Body({ box, brand }: { box: ReviewBox; brand: boolean }) {
       )}
       {box.where.length > 0 && (
         <Section title="Where">
-          <div className="box">{box.where.map((w, i) => <p key={i} className="mono cmd">{w}</p>)}</div>
+          <div className="box">{box.where.map((w, i) => <p key={i} className="mono cmd"><CmdText text={claimText(w)} /></p>)}</div>
         </Section>
       )}
-      {box.why.length > 0 && <Section title="Why">{box.why.map((w, i) => <p key={i}>{w}</p>)}</Section>}
-      {box.edits.length > 0 && (
-        <Section title="Your edits">
-          <div className="box">{box.edits.map((e, i) => <p key={i}>{e}</p>)}</div>
-        </Section>
-      )}
+      {box.why.length > 0 && <Section title="Why">{box.why.map((w, i) => <p key={i} dir="auto">{claimText(w)}</p>)}</Section>}
       <Section title="About">
         <div className="box facts">
           <Fact name="Level">{LEVEL[box.level]}: {LEVEL_MEANS[box.level].toLowerCase()}</Fact>
@@ -52,7 +60,7 @@ function Body({ box, brand }: { box: ReviewBox; brand: boolean }) {
 /** `brand`: the list holds both, so the details name it too. */
 export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & { box: ReviewBox; brand: boolean; readOnly: boolean }) {
   const { by } = box;
-  const [mode, setMode] = useState<"apply" | "edit" | null>(null);
+  const [mode, setMode] = useState<"apply" | "edit" | "dismiss" | null>(null);
   const [words, setWords] = useState("");
   // Around the pinned Cancel too, so Escape asks before it drops the text.
   const form = useDirty<HTMLDivElement>(mode === "edit" && !!words.trim());
@@ -77,6 +85,11 @@ export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & {
       <Btn key="cancel" kind="aside" data-cancel="confirm" autoFocus onClick={() => setMode(null)}>Cancel</Btn>
       <Btn key="confirm" kind="primary" busy={!!act.busy} onClick={() => { setMode(null); apply(); }}>Apply with {WHO[by].name}</Btn>
     </>
+  ) : mode === "dismiss" ? (
+    <>
+      <Btn key="cancel" kind="aside" data-cancel="confirm" autoFocus onClick={() => setMode(null)}>Cancel</Btn>
+      <Btn key="confirm" kind="danger" busy={!!act.busy} onClick={() => void act.run({ op: "drop", id: box.id, by }, `Dismissed: ${title}`).then(() => setMode(null))}>Dismiss proposal</Btn>
+    </>
   ) : mode === "edit" ? (
     <>
       <Btn key="cancel-edit" kind="aside" data-cancel="form" onClick={() => passDirty(() => { setMode(null); setWords(""); })}>Cancel</Btn>
@@ -84,7 +97,7 @@ export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & {
     </>
   ) : (
     <>
-      <Btn key="dismiss" kind="aside" off={applying || !!act.busy} onClick={() => void act.run({ op: "drop", id: box.id, by }, `Dismissed: ${title}`)}>Dismiss</Btn>
+      <Btn key="dismiss" kind="aside" data-opens="dismiss" off={applying || !!act.busy} onClick={() => setMode("dismiss")}>Dismiss…</Btn>
       <Btn key="edit" kind="aside" data-opens="edit" off={applying || !!act.busy} onClick={() => setMode("edit")}>Edit</Btn>
       {!box.cannotApply && (
         <Btn key="apply" kind="primary" data-opens="apply" busy={applying} onClick={() => setMode("apply")}>{applying ? "Applying…" : failed ? "Try again" : "Apply…"}</Btn>
@@ -92,7 +105,9 @@ export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & {
     </>
   );
   const note = mode === "apply" ? (
-    <p>This starts one {WHO[by].name} run on your plan. It may change only {box.files.join(", ")}. Lydra keeps a copy first, so you can undo it.</p>
+    <p>This starts one {WHO[by].name} run on your plan. It may change only <Files list={box.files} />. Lydra keeps a copy first, so you can undo it.</p>
+  ) : mode === "dismiss" ? (
+    <p>You can't bring a dismissed proposal back.</p>
   ) : act.error ? (
     <p className="hot-text" role="alert">{act.error}</p>
   ) : failed ? (
@@ -104,15 +119,17 @@ export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & {
     <Pane arm={`${box.id}/${mode}/${applying}`} note={note} action={action}>
       <div className="details">
         {/* The heading clamps at two lines: a long title stands here in full. */}
-        {title.length > 90 && <p><b>{title}</b></p>}
+        {title.length > LONG_TITLE && <p><b>{title}</b></p>}
+        {readOnly && <p className="dim">Read only until you move it to Lydra.</p>}
         {box.cannotApply && !readOnly && <p className="warn-text">{box.cannotApply} You can still edit or dismiss it.</p>}
         {mode === "edit" && (
           <form className="field" onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
             <label htmlFor="review-edit">What should change?</label>
-            <textarea id="review-edit" rows={3} autoFocus value={words} onChange={(e) => setWords(e.target.value)} />
+            <textarea id="review-edit" rows={3} autoFocus dir="auto" aria-describedby="review-edit-hint" value={words} onChange={(e) => setWords(e.target.value)} />
+            <span id="review-edit-hint" className="hint">Apply follows your words over the text below.</span>
           </form>
         )}
-        <Body box={box} brand={brand} />
+        <Body box={box} brand={brand} waiting />
       </div>
     </Pane>
     </div>
@@ -146,7 +163,7 @@ export function Answered({ item, brand, readOnly, ...actions }: ReviewActions & 
   const can = item.cannotUndo === null && !readOnly;
   return (
     <Pane arm={`${item.id}/${item.outcome}/${confirm}`}
-      note={act.error ? <p className="hot-text" role="alert">{act.error}</p> : can && confirm ? <p>This takes back only this change in {item.files.join(", ")}. Later changes stay.</p> : undefined}
+      note={act.error ? <p className="hot-text" role="alert">{act.error}</p> : can && confirm ? <p>This takes back only this change in <Files list={item.files} />. Later changes stay.</p> : undefined}
       action={!can ? undefined : confirm ? (
         <>
           <Btn key="cancel" kind="aside" data-cancel="confirm" autoFocus onClick={() => setConfirm(null)}>Cancel</Btn>
@@ -154,8 +171,8 @@ export function Answered({ item, brand, readOnly, ...actions }: ReviewActions & 
         </>
       ) : <Btn key="undo" data-opens="undo" busy={act.busy === "undo"} onClick={() => setConfirm("undo")}>Undo</Btn>}>
       <div className="details">
-        {titleOfBox(item).length > 90 && <p><b>{titleOfBox(item)}</b></p>}
-        <p>{OUTCOME[item.outcome]} on {dayLabel(item.at)}.{item.outcome === "applied" && item.diff ? " Lydra kept a copy of the old file." : ""}</p>
+        {titleOfBox(item).length > LONG_TITLE && <p><b>{titleOfBox(item)}</b></p>}
+        <p>{OUTCOME[item.outcome]} on {dayLabel(item.at)}.{item.outcome === "applied" && item.diff ? " Lydra kept a copy of the old file." : item.outcome === "undone" && item.diff ? " These changes are no longer in the file." : ""}</p>
         {item.words && item.words !== "applied in Lydra" && item.words !== "dismissed in Lydra" && item.words !== "undone in Lydra" && <p className="dim">{item.words}</p>}
         {item.cannotUndo && item.outcome === "applied" && <p className="dim">{item.cannotUndo}</p>}
         {item.diff && <Diff diff={item.diff} />}

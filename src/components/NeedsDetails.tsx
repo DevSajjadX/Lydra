@@ -18,6 +18,7 @@ import { ArrowRightIcon } from "./icons";
 import { WillShare } from "./MoveTo";
 import { askSince, context, fits, listDiff, shares, valueText, type Read, type Share } from "./setupText";
 import { CmdText } from "./CmdText";
+import { Folder } from "./Sessions";
 import { BRANDS, count, WHO } from "./reviewText";
 import { Pane } from "./TwoPane";
 
@@ -110,6 +111,7 @@ function Approval({ item, m, j, dec, arming, onShow, onMachines, onDecide }: Job
         {block && <p className="warn-text">{block.text}</p>}
         {r.since.length > 0 && <Since key={reviewed(r.shown)} lines={r.since} />}
         <ApprovalBody m={m} spec={spec} />
+        <p className="dim">Don't recognize it? Remove the job in Jobs.</p>
         <ShowIn item={item} onShow={onShow} />
       </div>
     </Pane>
@@ -177,7 +179,7 @@ function Asked({ field, was, value, share }: { field: SetupField | undefined; wa
 }
 
 /** A waiting setup request: who asked, its note, then each group's values. */
-function Setup({ setup, ask, dec, arming, onDecide }: DetailProps & { setup: SetupView; ask: SetupAsk }) {
+function Setup({ item, onShow, setup, ask, dec, arming, onDecide }: DetailProps & { setup: SetupView; ask: SetupAsk }) {
   const field = (k: string) => setup.fields.find((f) => f.key === k);
   /** What turning reviews on starts: the asked value, or else the current one. */
   const willReview = (a: SetupAsk) => {
@@ -265,6 +267,7 @@ function Setup({ setup, ask, dec, arming, onDecide }: DetailProps & { setup: Set
             </section>
           );
         })}
+        <ShowIn item={item} onShow={onShow} />
       </div>
     </Pane>
   );
@@ -323,8 +326,8 @@ export default function NeedsDetails(p: DetailProps) {
   if (item.type === "machine") {
     return (
       <Body arming={p.arming} action={primary("Open machine", p.onMachines)}>
-        {/* A changed certificate and a rejected token are the title. */}
-        {m && m.state !== "pin" && m.state !== "refused" && <p>{machineLine(m).text}</p>}
+        {m && <p>{m.state === "pin" ? "Its certificate isn't the one you trusted. Before you trust the new one, make sure someone changed it on purpose."
+          : m.state === "refused" ? "It no longer accepts this computer's token." : machineLine(m).text}</p>}
         {m?.url && <div className="box facts"><Fact name="Address" mono>{m.url}</Fact></div>}
       </Body>
     );
@@ -376,7 +379,7 @@ export default function NeedsDetails(p: DetailProps) {
     return (
       <Body arming={p.arming}>
         <p className="hot-text">{item.text}</p>
-        <div className="box facts"><Fact name="File" mono>{status?.accountsPath}</Fact></div>
+        <div className="box facts"><Fact name="File"><Folder path={status?.accountsPath ?? ""} /></Fact></div>
         <p className="dim">Fix the file. Lydra reads it again by itself.</p>
         <ShowIn item={item} onShow={onShow} />
       </Body>

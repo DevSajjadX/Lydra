@@ -14,6 +14,8 @@ Format: one `## [version]` heading per release. The lines under it, until the ne
 - When a sign-in lands in the wrong Claude window, two accounts end up with the same login. Lydra now marks both in red, and a sync group with two such accounts pauses until each has its own login again. Until then, both show their Lydra name and not their label.
 - The shrunken sidebar has a new look: the Lydra logo on top, larger icons and one clear badge style.
 - The selected account keeps its small usage meters.
+- Press Command and + to make everything in Lydra larger, up to 200%, and Command and 0 for the normal size. On Windows and Linux, use Ctrl. Lydra keeps the size.
+- Needs You says when it could not read something, and offers Try again.
 
 ## Upgrade notes
 

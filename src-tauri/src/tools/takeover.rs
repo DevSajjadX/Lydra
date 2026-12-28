@@ -10,7 +10,7 @@ use std::time::Duration;
 use tokio::process::Command;
 
 const LABEL: &str = "local.retro-automation";
-const UNSURE: &str = "Lydra could not check for an older automation.";
+const UNSURE: &str = "Lydra could not check for an older Retro.";
 /// In Lydra's data: the old folder its data came from. That folder is never copied again, or it would replace newer data.
 const TAKEN: &str = "taken-over-from";
 const RUNNING: &str = "The old automation is running now. Try again when it ends.";
@@ -270,7 +270,7 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>, version: &st
     let jobs = list().await?;
     let job = review::ours(ctx, &jobs)?;
     let was_enabled = job.is_some_and(|j| j["job"]["state"] == "enabled");
-    let old = find(ctx, &jobs).await?.ok_or("There is no older automation on this Mac.")?;
+    let old = find(ctx, &jobs).await?.ok_or("There is no older Retro on this Mac.")?;
     let folder = old.folder.clone().ok_or("Lydra can't find the old automation's folder.")?;
     let running = |jobs: &[Value]| jobs.iter().any(|e| e["running"] == true && old.jobs.iter().any(|n| e["job"]["name"] == n.as_str()));
     let state = folder.join("state");

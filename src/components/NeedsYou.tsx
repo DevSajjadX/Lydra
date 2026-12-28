@@ -160,12 +160,10 @@ export function unreadNotices(items: NeedsItem[], d: HubData): Notice[] {
   return [...offline, ...unchecked];
 }
 
-/** What stands under the list, or alone when there is none. A failure without a row has its text here. */
-export function NeedsStates({ items, d, status, statusError, failures, onRetry }: StatesProps) {
+/** What could not be read: over an empty list, or in the footer under rows, so they stay where they are. */
+export function readErrors(d: HubData, statusError: string | null): string[] {
   const machines = d.view?.machines ?? [];
-  const unread = unreadNotices(items, d).map((n) => n.text);
-  const pending = pendingReads(d);
-  const errors = [
+  return [
     ...(statusError ? [statusError] : []),
     ...(d.error ? [`Could not read the background hub: ${d.error}`] : []),
     ...(d.view?.hostsError ? [`Could not read the saved machines: ${d.view.hostsError}`] : []),
@@ -179,12 +177,19 @@ export function NeedsStates({ items, d, status, statusError, failures, onRetry }
         ];
       }),
   ];
+}
+
+/** What stands under the list, or alone when there is none. A failure without a row has its text here. */
+export function NeedsStates({ items, d, status, statusError, failures, onRetry }: StatesProps) {
+  const unread = unreadNotices(items, d).map((n) => n.text);
+  const pending = pendingReads(d);
+  const errors = readErrors(d, statusError);
   const reading = (!status && !statusError) || (!d.view && !d.error) || pending.length > 0;
   const names = pending.map((m) => hostLabel(m.name)).join(", ") || ThisComputer;
   return (
     <>
       {failures.filter((f) => !items.some((i) => i.id === f.id)).map((f) => <p key={f.id} className="error" role={f.said ? undefined : "alert"}>{f.text}</p>)}
-      {errors.map((e) => <Failed key={e} retry={onRetry}>{e}</Failed>)}
+      {items.length === 0 && errors.map((e) => <Failed key={e} retry={onRetry}>{e}</Failed>)}
       {reading && items.length === 0 && (
         <ul className="a-list" role="list" aria-busy="true" aria-label="Loading">
           {[0, 1].map((i) => <li key={i} className="a-item skeleton" />)}

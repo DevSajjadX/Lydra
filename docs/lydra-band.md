@@ -25,7 +25,7 @@ Click a card, or type `/lydra-band`. The pane adds what the band has no room for
 
 ### This session's share of a limit
 
-After a while, a brighter part of the 5-hour and 7-day bars shows how much of the limit this session used, for example `■≈12%`. It's an estimate. Claude doesn't report this number, so Lydra Band learns it from how your limits rose against your use on this machine over the last 7 days.
+After a while, the end of the 5-hour and 7-day bars, in another shade, shows how much of the limit this session used, for example `■≈12%`. It's an estimate. Claude doesn't report this number, so Lydra Band learns it from how your limits rose against your use on this machine over the last 7 days.
 
 - It stays hidden until there's enough to go on: a few working sessions for the 5-hour limit, and a bit longer for the 7-day one, which is worked out from how the two bars rise together.
 - The two figures are shares of different limits. The 7-day limit is several times bigger, so the same work is a smaller share of it. In a session that runs through several 5-hour windows, the 7-day figure keeps growing while the 5-hour one starts over.
@@ -44,7 +44,7 @@ Run this once in each account's window. Lydra Band remembers it for that account
 ```
 
 - The color is blue, green, orange, red, purple, pink, teal, yellow, gray or a code like `#2563eb`.
-- The label can have up to 16 characters, without `:` or `,`. Leave it out and you get a plain border.
+- The label can have up to 16 characters, without `:` or `,`. Leave it out and you get a plain border. The two-line band has room for about 9; a longer label ends in "…" there.
 - The label sits on the right. Add `left` to move it, or `off` to hide it.
 - `/lydra-band frame` shows the current frame, and `/lydra-band frame off` removes it.
 

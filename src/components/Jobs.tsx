@@ -31,7 +31,7 @@ export function jobRows(d: HubData, filter: HostFilter): JobRow[] {
 export function jobReadErrors(d: HubData, filter: HostFilter): string[] {
   const errors = hostsOf(d, filter).flatMap((m) => {
     const e = d.jobErrors[hostKey(m.name)];
-    return e && !unreachable(m) ? [`${hostLabel(m.name)}: ${e}`] : [];
+    return e && !unreachable(m) ? [`Could not read jobs on ${hostLabel(m.name)}: ${e}`] : [];
   });
   if (d.adoptedError && !filter) errors.push(`Could not read launchd jobs: ${d.adoptedError}`);
   return errors;
@@ -138,7 +138,7 @@ export function Jobs({ d, filter, selected, decs, shown, onSelect, onShow, onSto
           <button type="button" className="btn" onClick={() => onHost(undefined)}>Show all machines</button>
         </div>
       )}
-      <div role="grid" className="needs-grid" aria-label="Jobs" ref={roving.ref} onFocus={roving.onFocus} onKeyDown={roving.onGridKeyDown}>
+      <div role={quiet ? "grid" : undefined} className="needs-grid" aria-label={quiet ? "Jobs" : undefined} ref={roving.ref} onFocus={roving.onFocus} onKeyDown={roving.onGridKeyDown}>
         {rows.flatMap((r, i) => {
           const t = texts(r, several && r.m ? r.m.name : null);
           const on = selected === r.id;

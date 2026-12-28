@@ -58,11 +58,10 @@ export function Fold({ lines, all = "Show all", children }: { lines: number; all
 
 /** `text` is already escaped. `fold`: only for a command nobody is deciding on. */
 export const Command = ({ text, fold }: { text: string; fold?: boolean }) => {
-  const body = <p className="mono cmd"><CmdText text={text} /></p>;
   return (
     <section aria-label="Command">
       <h3>Command</h3>
-      <div className="box">{fold ? <div><Fold lines={6}>{body}</Fold></div> : body}</div>
+      <div className="box">{fold ? <div className="mono cmd"><Fold lines={6}><CmdText text={text} /></Fold></div> : <p className="mono cmd"><CmdText text={text} /></p>}</div>
     </section>
   );
 };

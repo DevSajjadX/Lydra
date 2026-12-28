@@ -14,7 +14,7 @@ export const WHO = {
     name: "ChatGPT", plan: "your ChatGPT plan", command: "codex",
     signIn: "Run codex login in Terminal.",
     needs: "ChatGPT needs the codex command on this Mac.",
-    reads: "Reads your ChatGPT sessions, your Codex AGENTS.md and the folders under What it reads. What it reads goes to ChatGPT, on your ChatGPT plan. ChatGPT cannot read the files that your Claude settings block.",
+    reads: "Reads your ChatGPT sessions, your Codex AGENTS.md, your agent files and the folders under What it reads. What it reads goes to ChatGPT, on your ChatGPT plan. ChatGPT cannot read the files that your Claude settings block.",
   },
 } as const;
 

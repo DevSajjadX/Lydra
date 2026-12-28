@@ -44,6 +44,8 @@ function Command({ run }: { run: string }) {
 
 type Fail = { id: "name" | "url" | "token" | "form"; text: string };
 
+const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
 export default function AddMachine({ names, again, tell, onCancel, onDone }: {
   names: string[];
   again?: Again;
@@ -96,7 +98,7 @@ export default function AddMachine({ names, again, tell, onCancel, onDone }: {
     const n = name.trim().toLowerCase();
     const u = url.trim();
     const found: Fail[] = [];
-    if (!again && !/^[a-z0-9][a-z0-9-]{0,39}$/.test(n)) found.push({ id: "name", text: "Name: use a to z, 0 to 9 and -, at most 40 characters." });
+    if (!again && !NAME.test(n)) found.push({ id: "name", text: "Use a to z, 0 to 9 or dash, up to 40 characters. Start with a letter or digit." });
     else if (!again && names.includes(n)) found.push({ id: "name", text: `A machine named ${n} already exists.` });
     if (!/^https:\/\/[^\s/]\S*$/.test(u)) found.push({ id: "url", text: "Use an https:// address." });
     if (!token.current!.value.trim()) found.push({ id: "token", text: "Paste the machine's token." });
@@ -150,7 +152,8 @@ export default function AddMachine({ names, again, tell, onCancel, onDone }: {
   /** The certificate read now is not the one saved for this name. */
   const changed = !!seen && !!again?.fingerprint && !sameFp(seen.fp, again.fingerprint);
   const warn = again && <p className="warn-text">The certificate of {again.name} changed. Only continue if you reinstalled it.</p>;
-  const on = seen?.name ?? (name.trim().toLowerCase() || "the machine");
+  const typed = name.trim().toLowerCase();
+  const on = seen?.name ?? (NAME.test(typed) ? typed : "the machine");
 
   const action = seen ? (
     <>
@@ -171,7 +174,7 @@ export default function AddMachine({ names, again, tell, onCancel, onDone }: {
         <form id="machine-step-1" className="form add-form" hidden={!!seen} onSubmit={(e) => void connect(e)} noValidate>
           <p className="dim step">Step 1 of 2</p>
           {again?.pin && warn}
-          <label className="field">Name<input {...bad("name")} readOnly={!!again || busy} autoComplete="off" placeholder="nas" value={name} onChange={(e) => { setName(e.target.value); unfail("name"); }} /></label>
+          <label className="field">Name<input {...bad("name")} className={again ? "fixed" : undefined} readOnly={!!again || busy} autoComplete="off" placeholder="nas" value={name} onChange={(e) => { setName(e.target.value); unfail("name"); }} /></label>
           {msg("name")}
           <label className="field">Address<input {...bad("url")} className="mono" readOnly={busy} autoComplete="off" placeholder="https://nas.local:7878" value={url} onChange={(e) => { setUrl(e.target.value); unfail("url"); }} /></label>
           {msg("url")}

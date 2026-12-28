@@ -17,7 +17,7 @@ export function AccountHead({ a, as: Title = "h2" }: { a: AccountStatus; as?: "h
   return (
     <>
       <Chip a={a} />
-      <Title id="pane-title" className="ellipsis" title={shownName(a)}>{shownName(a)}</Title>
+      <Title id="pane-title" className="need-head">{shownName(a)}</Title>
       {a.plan && <span className="dim nowrap">{a.plan}</span>}
       {a.useNext && <span className="tag use-next">Use next</span>}
     </>
@@ -131,7 +131,7 @@ function useRemove({ a, off, asking, setAsking, removing, onRemove, onStray }: R
                 <span>Also move its folder to the Trash</span>
               </label>
             )}
-            <p className="dim">{a.canTrashFolder && trash && !a.running ? "Its sign-in, sessions and settings go to the Trash. Close its Claude window first." : stays}</p>
+            <p className="dim">{a.canTrashFolder && trash && !a.running ? "Its sign-in, sessions and settings go to the Trash." : stays}</p>
             {a.canTrashFolder && a.running && <p className="dim">{`Quit ${name}'s Claude window to also move its folder to the Trash.`}</p>}
           </div>
         )}

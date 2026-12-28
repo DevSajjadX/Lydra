@@ -92,7 +92,7 @@ export function RunDetails({ data, run, nextRunAt, canRun, readOnly, look, onLoo
   ) : (
     <>
       <Btn key="preview" kind="aside" busy={preview === "loading"} onClick={onLook}>Preview next review</Btn>
-      {running ? <Btn key="stop" kind="primary" busy={act.busy === "stop"} onClick={() => void act.run({ op: "stop" }, "Review stopped.")}>Stop</Btn>
+      {running ? <Btn key="stop" kind="primary" busy={act.busy === "stop"} onClick={() => void act.run({ op: "stop" }, "Review stopped.")}>{run ? "Stop current review" : "Stop"}</Btn>
         : canRun && <Btn key="run" kind="primary" data-opens="run" onClick={() => setChoosing(true)}>Run now…</Btn>}
     </>
   );

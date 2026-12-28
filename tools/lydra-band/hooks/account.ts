@@ -92,7 +92,6 @@ export function mix(hex: string, pct = 14, base = PANEL): string {
   const ch = (h: string, i: number) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16)
   return '#' + [0, 1, 2].map(i => Math.round((ch(hex, i) * pct + ch(base, i) * (100 - pct)) / 100).toString(16).padStart(2, '0')).join('')
 }
-export const washOf = (a: Account) => mix(a.color)
 export const stripColor = (a: Account) => a.solid ?? a.color
 
 // Assumed cell size of the desktop and mobile surfaces (their cells are not monospace, so this is a
@@ -104,10 +103,15 @@ export const PANEL_R = 12
 export const PANEL_PAD = 2 // the border's width: the cards sit right against it, and right against the strip
 export const SLOT_UNDER = 37 // panel width = slotPx + this leaves the host's own padding on both sides; measured against the desktop app
 
+const LABEL_CHAR = 6.5 // 9px bold monospace with its letter-spacing
+
 const esc = (t: string) => t.replace(/[<>&"]/g, c => `&#${c.charCodeAt(0)};`)
 
 // The strip at `x`, `h` tall, with only its outer corners (on `side`) rounded.
 function strip(a: Account, side: 'left' | 'right', x: number, h: number): string {
+  // A label longer than the strip ends in "…", so its start stays readable.
+  const room = Math.max(1, Math.floor((h - 4) / LABEL_CHAR))
+  const label = a.label.length > room ? `${a.label.slice(0, room - 1).trimEnd()}…` : a.label
   const r = PANEL_R, w = STRIP_PX
   const d = side === 'left'
     ? `M${x + r} 0H${x + w}V${h}H${x + r}A${r} ${r} 0 0 1 ${x} ${h - r}V${r}A${r} ${r} 0 0 1 ${x + r} 0Z`
@@ -115,7 +119,7 @@ function strip(a: Account, side: 'left' | 'right', x: number, h: number): string
   return (
     `<path d="${d}" fill="${stripColor(a)}"/>` +
     `<text transform="translate(${x + w / 2} ${h / 2}) rotate(${side === 'left' ? -90 : 90})" text-anchor="middle" dominant-baseline="central" ` +
-    `fill="#ffffff" font-weight="700" font-size="9" letter-spacing="0.12em" font-family="ui-monospace, 'SF Mono', Menlo, monospace">${esc(a.label)}</text>`
+    `fill="#ffffff" font-weight="700" font-size="9" letter-spacing="0.12em" font-family="ui-monospace, 'SF Mono', Menlo, monospace">${esc(label)}</text>`
   )
 }
 

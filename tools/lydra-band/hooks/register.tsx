@@ -2,16 +2,16 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
 import type { Calibration, RateLimit, Stats } from '../types'
-import { FABLE, bandSvg, brighter, bandText, bandWidth, fmtSpan, fmtTokens, meterColor, slotPx } from './pills'
+import { FABLE, SHARE_CSS, bandSvg, bandText, bandWidth, fmtSpan, fmtTokens, fmtTurns, fmtUsd, meterColor, shareFill, slotPx } from './pills'
 import { NO_SCAN, SCAN_AWK, SCAN_SH, parseScan } from './scan'
 import { isCode, isTestCommand, testOutcome } from './testrun'
-import { ACCENT } from './cells'
 import { PANEL_PAD, SLOT_UNDER, STRIP_PX, FRAME_USAGE, lookOf, panelSvg, parseFrameArgs, parseFrameFile, pickWithLabel } from './account'
 import type { Frames } from './account'
 import { VERSION } from './version'
 import { APPEND_SH, BEAT_MS, BEAT_SLACK_S, LOG_KEEP_MS, LOG_PRUNE_BYTES, MODELS_AWK, MODELS_QUERY_AWK, MODELS_SESSION_AWK, MODELS_SH, PERIODS, PRUNE_LOG_SH, PRUNE_TURNS_SH, SOURCES, SPANS_AWK, SUMMARY_SH, WINDOW_AWK, beatLine, isoSec, parseQuery, parseSpans, parseWindows, readingLine, windowStarts } from './models'
 import { calibrate } from './calibrate'
 import { PROMOS, costOf, stale as pricesStale } from './prices'
+import type { ModelLine } from './view'
 import { buildModels, buildView, isRateLimit, layouts, liveLimits, polledFresh, shareSentence, spanKinds, unpricedSentence, windowKey, windowLabel, windowSpec } from './view'
 
 type ClientEl = (p: { key: string; module: string; props: unknown; width: string; height?: string }) => never
@@ -747,9 +747,10 @@ export const register: Register = (on, options) => {
     // shortcut: the same cell-to-pixel factor as the band; measure again if the desktop changes its font.
     const barPx = Math.max(120, Math.floor((e.props.bodyColumns - 6) * 8.6))
 
-    // This session's share as the fill's last part, in brighter(color); it takes its points from the fill's right end.
+    type Part = { n: number; color: string; session?: boolean }
+    // This session's share as the fill's last part, set off from it by shareFill; it takes its points from the fill's right end.
     // Accepted: in the 7-day bar the segment can cover the Fable part too, when the share exceeds the rest part.
-    const withSession = (parts: { n: number; color: string }[], share: number | undefined, color: string) => {
+    const withSession = (parts: Part[], share: number | undefined, color: string) => {
       const fill = parts.reduce((n, p) => n + p.n, 0)
       const sh = Math.min(share ?? 0, fill)
       if (sh <= 0) return parts
@@ -759,11 +760,11 @@ export const register: Register = (on, options) => {
         left -= take
         return { ...p, n: p.n - take }
       })
-      return [...out.reverse(), { n: sh, color: brighter(color) }]
+      return [...out.reverse(), { n: sh, color, session: true }]
     }
 
     // A meter: coloured parts along one track, an optional amber line (auto-compact) and tick (the clock).
-    const bar = (key: string, alt: string, parts: { n: number; color: string }[], total: number, marks: { at?: number; line?: number } = {}) => {
+    const bar = (key: string, alt: string, parts: Part[], total: number, marks: { at?: number; line?: number } = {}) => {
       if (total <= 0) return null
       if (Svg) {
         let x = 0
@@ -771,32 +772,40 @@ export const register: Register = (on, options) => {
           .filter(p => p.n > 0)
           .map(p => {
             const w = (p.n / total) * barPx
-            const r = `<rect x="${x.toFixed(1)}" y="2" width="${Math.max(1, w - 1.5).toFixed(1)}" height="6" fill="${p.color}"/>`
+            const r = `<rect x="${x.toFixed(1)}" y="2" width="${Math.max(1, w - 1.5).toFixed(1)}" height="6" ${p.session ? `class="share" ${shareFill(p.color)}` : `fill="${p.color}"`}/>`
             x += w
             return r
           })
           .join('')
-        const at = (v?: number) => (v === undefined ? '' : `<rect x="${((v / 100) * barPx - 1).toFixed(1)}" y="0" width="2" height="10" rx="1" fill="${marks.line === v ? '#eaa75c' : '#ecebe6'}"/>`)
-        const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${barPx}" height="10" viewBox="0 0 ${barPx} 10" preserveAspectRatio="none"><defs><clipPath id="r"><rect y="2" width="${barPx}" height="6" rx="3"/></clipPath></defs><rect y="2" width="${barPx}" height="6" rx="3" fill="#8a8983" fill-opacity=".25"/><g clip-path="url(#r)">${segs}</g>${at(marks.line)}${at(marks.at)}</svg>`
+        const at = (v?: number) => (v === undefined ? '' : `<rect x="${((v / 100) * barPx - 1).toFixed(1)}" y="0" width="2" height="10" rx="1" class="${marks.line === v ? 'lb-line' : 'lb-tick'}"/>`)
+        // The line can stand on a coloured part: an edge in the pane's colour keeps it apart.
+        const edge = marks.line === undefined ? '' : `<rect x="${((marks.line / 100) * barPx - 3).toFixed(1)}" y="0" width="6" height="10" class="lb-edge"/>`
+        const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${barPx}" height="10" viewBox="0 0 ${barPx} 10" preserveAspectRatio="none"><style>.lb-tick{fill:#33322e}.lb-line{fill:#a8620c}.lb-edge{fill:#faf9f5}@media (prefers-color-scheme:dark){.lb-tick{fill:#ecebe6}.lb-line{fill:#eaa75c}.lb-edge{fill:#262624}}${SHARE_CSS}</style><defs><clipPath id="r"><rect y="2" width="${barPx}" height="6" rx="3"/></clipPath></defs><rect y="2" width="${barPx}" height="6" rx="3" fill="#8a8983" fill-opacity=".25"/><g clip-path="url(#r)">${segs}</g>${edge}${at(marks.line)}${at(marks.at)}</svg>`
         // No width: the desktop fits the markup to the slot (barPx only sets the drawing's proportions).
         return <Svg key={key} source={source} height={10} alt={alt} />
       }
       const cells = Math.max(10, e.props.bodyColumns - 6)
+      const cellAt = (v?: number) => (v === undefined ? -1 : Math.min(cells - 1, Math.round((v / 100) * (cells - 1))))
+      const cellEnds = parts.map((_, k) => Math.round((parts.slice(0, k + 1).reduce((n, p) => n + p.n, 0) / total) * cells))
       return (
         <Text key={key}>
-          {parts.map((p, i) => <Text key={`${i}`} color={p.color}>{'━'.repeat(Math.round((p.n / total) * cells))}</Text>)}
-          <Text dimColor>{'━'.repeat(Math.max(0, cells - parts.reduce((w, p) => w + Math.round((p.n / total) * cells), 0)))}</Text>
+          {Array.from({ length: cells }, (_, i) => {
+            if (i === cellAt(marks.at)) return <Text key={`${i}`} bold>┃</Text>
+            if (i === cellAt(marks.line)) return <Text key={`${i}`} color="warning">┃</Text>
+            const p = parts.find((_, k) => i < cellEnds[k]!)
+            return <Text key={`${i}`} color={p?.session ? undefined : p?.color} bold={p?.session} dimColor={!p}>━</Text>
+          })}
         </Text>
       )
     }
-    // A row: a colour dot and the name on the left, the figure and its share right-aligned.
+    // A row: a colour dot ('open': an outline, for what the bar does not fill) and the name on the left, the figure and its share right-aligned.
     const item = (label: string, value: string, share = '', o: { dot?: string; dim?: boolean } = {}) => (
       <Box key={`${label}|${value}`} flexDirection="row" justifyContent="space-between">
-        <Box flexDirection="row" gap={1} flexShrink={1}>
-          {o.dot !== undefined && <Text color={o.dot}>■</Text>}
+        <Box flexDirection="row" gap={1} flexShrink={1} minWidth={0}>
+          {o.dot !== undefined && (o.dot === 'open' ? <Text dimColor>□</Text> : <Text color={o.dot}>■</Text>)}
           <Text dimColor={o.dim} wrap="truncate-end">{label}</Text>
         </Box>
-        <Box flexDirection="row" gap={2}>
+        <Box flexDirection="row" gap={2} flexShrink={0} marginLeft={2}>
           <Text dimColor>{value}</Text>
           {share !== '' && (
             <Box width={6} justifyContent="flex-end">
@@ -869,7 +878,21 @@ export const register: Register = (on, options) => {
         )}
       </Box>
     )
-    const usdText = (n: number | undefined) => (n === undefined ? 'n/a' : `$${n.toFixed(2)}`)
+    const usdText = (n: number | undefined) => (n === undefined ? 'n/a' : fmtUsd(n))
+    // Fable keeps its violet from the Limits card; the rest are colored by rank.
+    const modelColor = (l: { model: string }, i: number) => (l.model.startsWith('claude-fable-') ? FABLE : color(i))
+    // Name, figures and share do not fit one line in a narrow pane: the figures take a second one.
+    const modelRow = (l: ModelLine, i: number) => {
+      const figures = join(fmtTokens(l.tokens), usdText(l.usd))
+      const dot = modelColor(l, i)
+      if (e.props.bodyColumns >= 48) return item(l.model, figures, pct(l.share), { dot })
+      return (
+        <Box key={l.model} flexDirection="column">
+          {item(l.model, '', pct(l.share), { dot })}
+          <Box marginLeft={2}><Text dimColor>{figures}</Text></Box>
+        </Box>
+      )
+    }
     // "$303.72+": a model with no price is not in the total.
     const totalText = m === undefined || m.usd === undefined ? '' : `${usdText(m.usd)}${m.unpriced > 0 ? '+' : ''}`
     const modelsBody: RenderChildren[] = [
@@ -882,13 +905,13 @@ export const register: Register = (on, options) => {
           ? [note('empty', 'No usage in this period.')]
           : [
               headline('h', m.usd !== undefined ? `${totalText} estimate` : `${fmtTokens(m.tokens)} tokens`, `${m.sessions} ${m.sessions === 1 ? 'session' : 'sessions'}`),
-              bar('mb', m.byCost ? 'Cost by model' : 'Tokens by model', m.lines.map((l, i) => ({ n: m.byCost ? (l.usd ?? 0) : l.tokens, color: color(i) })), m.byCost ? (m.usd ?? 0) : m.tokens),
-              ...m.lines.map((l, i) => item(l.model, join(fmtTokens(l.tokens), usdText(l.usd)), pct(l.share), { dot: color(i) })),
+              bar('mb', m.byCost ? 'Cost by model' : 'Tokens by model', m.lines.map((l, i) => ({ n: m.byCost ? (l.usd ?? 0) : l.tokens, color: modelColor(l, i) })), m.byCost ? (m.usd ?? 0) : m.tokens),
+              ...m.lines.map(modelRow),
               note('basis', [m.byCost ? 'Share of estimated cost.' : 'Share of tokens.', 'Tokens include cache reads.', 'Estimated at API prices, not what a subscription pays.']),
               ...(m.unpriced > 0 ? [note('unpriced', `${m.unpriced} ${m.unpriced === 1 ? 'model has' : 'models have'} no price yet: counted in tokens only.`, true)] : []),
             ]),
       ...(s.modelsMore ? [note('more', 'Still reading older sessions: the figures grow.')] : []),
-      ...(s.parity?.stale ? [note('parity', `Prices may be stale: this session's tokens price at ${usdText(s.parity.est)}, the engine says ${usdText(s.parity.engine)}.`, true)] : []),
+      ...(s.parity?.stale ? [note('parity', `Prices may be out of date: Lydra Band estimates ${usdText(s.parity.est)} for this session, Claude Code reports ${usdText(s.parity.engine)}.`, true)] : []),
     ]
     const verdict = s.tests && (s.tests.state === 'pass' ? 'Passed' : s.tests.state === 'fail' ? 'Failed' : 'Stale')
     const counts = s.tests && join(s.tests.passed !== undefined && `${s.tests.passed} passed`, s.tests.failed !== undefined && `${s.tests.failed} failed`)
@@ -901,13 +924,13 @@ export const register: Register = (on, options) => {
           headline('h', `${Math.round(c.pct)}% used`, `${fmtTokens(c.used)} / ${fmtTokens(c.max)}`),
           bar('bar', `Context ${Math.round(c.pct)}% used`, live.length > 0 ? live.map((k, i) => ({ n: k.tokens, color: color(i) })) : [{ n: c.used, color: PALETTE[0]! }], c.max, { line: c.compactPct }),
           ...live.map((k, i) => item(k.name, fmtTokens(k.tokens), pct((k.tokens / c.max) * 100), { dot: color(i) })),
-          ...(c.max > c.used ? [item('Free space', fmtTokens(c.max - c.used), pct(((c.max - c.used) / c.max) * 100), { dot: '#3a3a38' })] : []),
-          ...deferred.map(k => item(k.name, fmtTokens(k.tokens), '—', { dot: '#5a5a57', dim: true })),
+          ...(c.max > c.used ? [item('Free space', fmtTokens(c.max - c.used), pct(((c.max - c.used) / c.max) * 100), { dot: 'open' })] : []),
+          ...deferred.map(k => item(k.name, fmtTokens(k.tokens), '-', { dot: 'open', dim: true })),
           note(
             'n',
             [
-              c.compactAt !== undefined ? `${fmtTokens(Math.max(0, c.compactAt - c.used))} until auto-compact` : 'auto-compact off',
-              join(c.turnsLeft !== undefined && `~${c.turnsLeft} turns`, `compacted ×${s.scan.compactions}`),
+              c.compactAt === undefined ? 'auto-compact off' : c.used >= c.compactAt ? 'auto-compact is due' : `${fmtTokens(c.compactAt - c.used)} until auto-compact`,
+              join(c.turnsLeft !== undefined && `~${fmtTurns(c.turnsLeft)}`, `compacted ×${s.scan.compactions}`),
             ],
             c.alert !== undefined,
           ),
@@ -915,7 +938,7 @@ export const register: Register = (on, options) => {
         {card(
           'limits',
           'Limits',
-          join(...limits.map(l => `${windowLabel(l.kind, 'short', l.label)} ${Math.round(l.pct)}%`)),
+          join(...limits.map(l => `${windowLabel(l.kind, 'short', l.label)} ${Math.round(l.pct)}%`), limits.some(l => l.stale) && 'last known'),
           limits.length === 0
             ? [note('none', 'No reading yet.')]
             : [
@@ -941,15 +964,15 @@ export const register: Register = (on, options) => {
               ],
         )}
         {card('tokens', 'Tokens', join(`in ${fmtTokens(t.input + t.cacheWrite)}`, `out ${fmtTokens(t.output)}`), [
-          headline('h', `${fmtTokens(t.input + t.cacheWrite + t.output)} sent and received`, v.cache !== undefined ? `${Math.round(v.cache)}% cached` : ''),
-          item('Input', fmtTokens(t.input + t.cacheWrite), '', { dot: ACCENT.in }),
-          item('Output', fmtTokens(t.output), '', { dot: ACCENT.out }),
-          item('Cache reads', fmtTokens(t.cacheRead), '', { dot: '#9c9b95', dim: true }),
+          headline('h', `${fmtTokens(t.input + t.cacheWrite + t.output)} sent and received`, ''),
+          item('Input', fmtTokens(t.input + t.cacheWrite)),
+          item('Output', fmtTokens(t.output)),
+          item(v.cache !== undefined ? `Cache reads (${Math.round(v.cache)}% of all)` : 'Cache reads', fmtTokens(t.cacheRead)),
         ])}
-        {card('cost', 'Cost', usage.cost ? `$${usage.cost.usd.toFixed(2)}` : 'n/a', [
-          headline('h', usage.cost ? `$${usage.cost.usd.toFixed(2)}` : 'n/a', `${s.scan.turns} turns`),
-          ...(v.avg !== undefined ? [item('Average a turn', `$${v.avg.toFixed(2)}`)] : []),
-          ...(v.last !== undefined ? [item('Last turn', `$${v.last.toFixed(2)}`)] : []),
+        {card('cost', 'Cost', usdText(usage.cost?.usd), [
+          headline('h', usdText(usage.cost?.usd), fmtTurns(s.scan.turns)),
+          ...(v.avg !== undefined ? [item('Average a turn', fmtUsd(v.avg))] : []),
+          ...(v.last !== undefined ? [item('Last turn', fmtUsd(v.last))] : []),
         ])}
         {card('models', 'Models', m === undefined ? 'reading…' : join(PERIOD_LABEL[period], totalText || fmtTokens(m.tokens)), modelsBody)}
         {card(
@@ -957,13 +980,13 @@ export const register: Register = (on, options) => {
           'Turns',
           join(`${s.scan.turns}`, `agent ${fmtSpan(s.scan.agentMs)}`),
           [
-            headline('h', `${s.scan.turns} turns`, `agent ${fmtSpan(s.scan.agentMs)}`),
+            headline('h', fmtTurns(s.scan.turns), `agent ${fmtSpan(s.scan.agentMs)}`),
             ...(log.length === 0
               ? [note('none', 'No turns yet.')]
               : log
                   .map((turn, i) => {
                     const cost = turnCost(i)
-                    return item(`${clock(turn.startAt)}  ${fmtSpan(turn.ms)}`, `ctx ${fmtTokens(turn.ctx)}`, cost !== undefined ? `$${cost.toFixed(2)}` : '')
+                    return item(`${clock(turn.startAt)}  ${fmtSpan(turn.ms)}`, `ctx ${fmtTokens(turn.ctx)}`, cost !== undefined ? fmtUsd(cost) : '')
                   })
                   .reverse()),
           ],

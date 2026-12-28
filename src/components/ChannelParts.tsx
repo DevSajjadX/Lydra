@@ -299,7 +299,7 @@ export function JobNotifications({ d, host, name, from, title = "Notifications",
   if (!s && (optional || !online)) return null;
   if (s && optional && s.channels.length === 0) return null;
   return s ? <NotifyBlock s={s} host={host} io={io} title={title} readOnly={!online} onAdd={onAdd} onOpen={onOpen} />
-    : error ? <div className="sec"><h3>{title}</h3><p className="error">{error}</p><button type="button" className="btn" onClick={() => void io.readSources(host, key)}>Try again</button></div>
+    : error ? <div className="sec"><h3>{title}</h3><p className="error">Could not read where this job sends: {error}</p><button type="button" className="btn" onClick={() => void io.readSources(host, key)}>Try again</button></div>
     : (
       <div className="sec">
         <h3>{title}</h3>

@@ -70,14 +70,12 @@ const Group = ({ title }: { title: string }) => <div role="row"><div role="gridc
 function Tabs({ tab, waiting, onTab }: { tab: ReviewTab; waiting: number | null; onTab: (t: ReviewTab) => void }) {
   const roving = useRoving<HTMLDivElement>(true);
   return (
-    <div className="list-top">
-      <div className="segments review-tabs" role="group" aria-label="Retro" {...roving} onKeyDown={roving.onKeyDown}>
-        {TABS.map(([t, label]) => (
-          <button key={t} type="button" data-row aria-pressed={tab === t} onClick={() => onTab(t)}>
-            {label}{t === "proposals" && <span className="dim"> {waiting}</span>}
-          </button>
-        ))}
-      </div>
+    <div className="segments review-tabs" role="group" aria-label="Retro" {...roving} onKeyDown={roving.onKeyDown}>
+      {TABS.map(([t, label]) => (
+        <button key={t} type="button" data-row aria-pressed={tab === t} onClick={() => onTab(t)}>
+          {label}{t === "proposals" && <span className="dim"> {waiting}</span>}
+        </button>
+      ))}
     </div>
   );
 }
@@ -173,9 +171,9 @@ export default function Review(p: Props) {
     const [title, text, act]: [string, string, ReactNode] =
       view.state === "needsHub" ? ["Retro needs the background hub.", "The hub runs the reviews.", <button key="m" type="button" className="btn" onClick={p.onMachine}>Open This Mac</button>]
         : view.state === "needsClaude" ? ["Retro needs the claude or the codex command on this Mac.", "Install Claude Code or Codex, then try again.", retry]
-        : view.state === "missing" ? ["Retro isn't on this Mac yet.", "", retry]
+        : view.state === "missing" ? ["Retro isn't on this Mac yet.", "This version of Lydra can't download it. An update of Lydra will add that.", null]
         : view.state === "unsupported" ? ["Retro works on macOS only.", "", null]
-        : view.state === "older" && !view.problem ? ["An older automation runs on this Mac.", "Lydra can't find its folder, so it can't move it here. Turn the old one off, then try again.", retry]
+        : view.state === "older" && !view.problem ? ["An older Retro runs on this Mac.", "Lydra can't find its folder, so it can't move it here. Turn the old one off, then try again.", retry]
         : ["Retro could not be read.", "", retry];
     return (
       <>
@@ -206,9 +204,11 @@ export default function Review(p: Props) {
 
   // A brand whose files cannot be read shows as empty, so nothing may say that nothing waits.
   const unread = !!data.unreadable;
+  const blank = unread && !ids.length;
+  const lostList = <Failed retry={() => void refresh()}>{view.problem ?? "Lydra can't read the review files."} {tab === "answered" ? "Answers" : "Proposals"} may be missing here.</Failed>;
   let list: ReactNode;
   if (tab === "proposals") {
-    list = !ids.length ? !unread && (
+    list = blank ? lostList : !ids.length ? (
       <Empty title="No proposals wait">
         <p className="dim">{view.state === "on" && view.nextRunAt && !data.noSettings ? `The next review runs ${atText(view.nextRunAt)}.` : "No review runs now."}</p>
       </Empty>
@@ -226,7 +226,7 @@ export default function Review(p: Props) {
     const answer = (a: Keyed<ReviewAnswered>) => (
       <Row key={a.key} id={a.key} title={titleOfBox(a)} selected={selected === a.key} sub={[brand(a), outcomeText(a), dayLabel(a.at)]} {...row} />
     );
-    list = !ids.length ? !unread && <Empty title="Nothing answered yet" /> : data.answered.flatMap((a, i) => {
+    list = blank ? lostList : !ids.length ? <Empty title="Nothing answered yet" /> : data.answered.flatMap((a, i) => {
       const month = monthLabel(a.at);
       return i && monthLabel(data.answered[i - 1].at) === month ? [answer(a)] : [<Group key={`m-${month}-${i}`} title={month} />, answer(a)];
     });
@@ -251,17 +251,18 @@ export default function Review(p: Props) {
   } else {
     const c = data.config;
     const out = stuck.find((x) => x.signedOut);
-    const brandSub = (by: Reviewer) => data.noSettings ? "Can't be read" : !c[by].on ? "Off"
-      : view.brands?.[by].signedIn === false ? "Signed out"
-      : stuck.some((x) => x.by === by) ? "Can't run"
+    const bad = (text: string) => <span className="hot-text">{text}</span>;
+    const brandSub = (by: Reviewer) => data.noSettings ? bad("Can't be read") : !c[by].on ? "Off"
+      : view.brands?.[by].signedIn === false ? bad("Signed out")
+      : stuck.some((x) => x.by === by) ? bad("Can't run")
       : `${modelName(by, c[by].model)}, ${c[by].effort} effort`;
-    const sub: Record<SetupRow, string> = {
-      status: readOnly ? "Older version" : view.state === "disabled" ? "Disabled" : out ? `${WHO[out.by].name} is signed out` : data.noSettings ? "Settings can't be read" : stuck.length ? waits(stuck[0].by) : "On",
+    const sub: Record<SetupRow, ReactNode> = {
+      status: readOnly ? "Older version" : view.state === "disabled" ? "Disabled" : out ? bad(`${WHO[out.by].name} is signed out`) : data.noSettings ? bad("Settings can't be read") : stuck.length ? bad(waits(stuck[0].by)) : "On",
       claude: brandSub("claude"),
       chatgpt: brandSub("chatgpt"),
       schedule: view.time ? `Every day at ${view.time}` : "Not set",
-      limits: data.noSettings ? "Can't be read" : `${count(c.limits.dailyCalls, "call")}, ${count(c.limits.dailyProposals, "proposal")} a day${on.length > 1 ? " each" : ""}`,
-      reads: data.noSettings ? "Can't be read" : `${count(c.folders.workRoots.length, "project folder")}, ${count(c.folders.skillRoots.length, "skill folder")}`,
+      limits: data.noSettings ? bad("Can't be read") : `${count(c.limits.dailyCalls, "call")}, ${count(c.limits.dailyProposals, "proposal")} a day${on.length > 1 ? " each" : ""}`,
+      reads: data.noSettings ? bad("Can't be read") : `${count(c.folders.workRoots.length, "project folder")}, ${count(c.folders.skillRoots.length, "skill folder")}`,
       about: "What it does, reads and costs",
     };
     list = (Object.keys(SETUP) as SetupRow[]).map((k) => <Row key={k} id={k} title={SETUP[k]} sub={[sub[k]]} selected={selected === k} {...row} />);
@@ -296,21 +297,24 @@ export default function Review(p: Props) {
       open={p.open}
       label={reviewHead(view, tab, selected) ? "Details" : undefined}
       top={(
-        <>
+        <div className="list-top">
           <Tabs tab={tab} waiting={data.proposals.length || !unread ? data.proposals.length : null} onTab={onTab} />
           {(readOnly && tab !== "setup") && (
             <p className="dim small review-note">Read only until you move it. <button type="button" className="show-in" onClick={() => onTab("setup", "status")}>Move it to Lydra<ChevronRightIcon /></button></p>
+          )}
+          {view.state === "disabled" && tab !== "setup" && (
+            <p className="dim small review-note">Retro is disabled, so no review runs. <button type="button" className="show-in" onClick={() => onTab("setup", "status")}>Open Status<ChevronRightIcon /></button></p>
           )}
           {tab !== "setup" && stuck.map((x) => x.signedOut ? (
             <p key={x.by} className="hot-text small review-note">{WHO[x.by].name} is signed out on this Mac. <button type="button" className="show-in" onClick={() => onTab("setup", "status")}>See how to sign in<ChevronRightIcon /></button></p>
           ) : (
             <p key={x.by} className="hot-text small review-note">{x.problem} <button type="button" className="show-in" onClick={() => onTab("setup", x.by)}>Open {WHO[x.by].name} sessions<ChevronRightIcon /></button></p>
           ))}
-          {view.problem && tab !== "setup" && <p className="warn-text small review-note">{view.problem}</p>}
+          {view.problem && tab !== "setup" && !blank && <p className="warn-text small review-note">{view.problem}</p>}
           {error && <Failed retry={() => void refresh()}>{error}</Failed>}
-        </>
+        </div>
       )}
-      list={<div role="grid" className="needs-grid" aria-label={TABS.find(([t]) => t === tab)![1]} ref={roving.ref} onFocus={roving.onFocus} onKeyDown={roving.onGridKeyDown}>{list}</div>}
+      list={<div role={ids.length ? "grid" : undefined} className="needs-grid" aria-label={ids.length ? TABS.find(([t]) => t === tab)![1] : undefined} ref={roving.ref} onFocus={roving.onFocus} onKeyDown={roving.onGridKeyDown}>{list}</div>}
       foot={p.foot}
       details={<>{p.head}{details}</>}
     />

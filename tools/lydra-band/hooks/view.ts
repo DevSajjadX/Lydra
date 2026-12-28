@@ -5,7 +5,7 @@ import type { SessionUsage } from 'claude-code'
 import type { Calibration, Fit, ModelRow, RateLimit, Stats, Tokens, WindowUse } from '../types'
 import { CONFIDENT_SPANS, factorOf, familyOf } from './calibrate'
 import { costOf } from './prices'
-import { fmtSpan, fmtTokens, level, windowMark, windowSpan } from './pills'
+import { fmtSpan, fmtTokens, fmtTurns, fmtUsd, level, windowMark, windowSpan } from './pills'
 import { isoSec } from './models'
 import type { Alert, Column, Pill, Seg } from './pills'
 
@@ -170,12 +170,13 @@ export function limitPill(l: Limit | undefined, detail: Detail): Pill | undefine
     segs: [
       { kind: 'icon', name: is5h ? 'gauge' : 'calendar' },
       { kind: 'text', s: windowLabel(l.kind, 'short'), dim: true },
-      { kind: 'bar', pct: l.pct, mark: l.mark, share: share?.pct },
+      { kind: 'bar', pct: l.pct, mark: l.mark, share: share?.pct, faded: l.stale },
       { kind: 'text', s: `${pct}%`, bold: !l.stale, dim: l.stale },
       ...(share ? ([{ kind: 'legend', s: shareFigure(share, 'legend'), pct: l.pct }] as const) : []),
       ...(l.unpriced ? ([{ kind: 'text', s: 'no price', warn: true }] as const) : []),
-      ...(detail >= 2 && l.fullIn !== undefined ? ([{ kind: 'text', s: `full ${fmtSpan(l.fullIn)}`, warn: true }] as const) : []),
-      ...(l.left !== undefined ? ([{ kind: 'sep' }, { kind: 'icon', name: 'history', dim: true }, { kind: 'text', s: fmtSpan(l.left), dim: true }] as const) : []),
+      // The warning always has its words: with the least room they take the reset's place.
+      ...(l.fullIn !== undefined ? ([{ kind: 'text', s: `full in ${fmtSpan(l.fullIn)}`, warn: true }] as const) : []),
+      ...(l.left !== undefined && (detail >= 1 || l.fullIn === undefined) ? ([{ kind: 'sep' }, { kind: 'icon', name: 'history', dim: true }, { kind: 'text', s: fmtSpan(l.left), dim: true }] as const) : []),
     ],
   }
 }
@@ -188,14 +189,14 @@ function contextPill(c: Context, compactions: number, detail: Detail): Pill {
     title:
       `Context: ${c.used.toLocaleString()} of ${c.max.toLocaleString()} tokens. ` +
       (c.compactAt !== undefined ? `Auto-compact at ${c.compactAt.toLocaleString()}. ` : 'Auto-compact is off. ') +
-      (c.turnsLeft !== undefined ? `About ${c.turnsLeft} turns to it, at ${fmtTokens(c.growth ?? 0)} a turn. ` : '') +
+      (c.turnsLeft !== undefined ? `About ${fmtTurns(c.turnsLeft)} to it, at ${fmtTokens(c.growth ?? 0)} a turn. ` : '') +
       `Compacted ${compactions} ${compactions === 1 ? 'time' : 'times'} this session.`,
     segs: [
       { kind: 'icon', name: 'layers' },
       { kind: 'text', s: 'ctx', dim: true },
       { kind: 'bar', pct: c.pct },
       { kind: 'text', s: `${Math.round(c.pct)}%`, bold: true },
-      ...(detail >= 1 && c.turnsLeft !== undefined ? ([{ kind: 'text', s: `~${c.turnsLeft}t`, warn: c.turnsLeft <= 3 }] as const) : []),
+      ...(detail >= 1 && c.turnsLeft !== undefined ? ([{ kind: 'text', s: `~${fmtTurns(c.turnsLeft)}`, warn: c.turnsLeft <= 3 }] as const) : []),
       { kind: 'sep' },
       { kind: 'text', s: `${fmtTokens(c.used)}/${fmtTokens(c.max)}`, dim: true },
       { kind: 'icon', name: 'fold' },
@@ -227,7 +228,7 @@ export function windowLabel(kind: string, form: 'short' | 'long', label?: string
 }
 
 export type View = {
-  meters: (detail: Detail) => Column[]
+  meters: (detail: Detail, limits?: Detail) => Column[]
   session: (detail: Detail) => Column[]
   pills: Pill[]
   limits: (Limit | undefined)[]
@@ -297,13 +298,13 @@ export function buildView(s: Stats, usage: SessionUsage, now: number): View {
   const agent = (detail: Detail): Pill => ({
     tone: 'time',
     glyph: 'agent',
-    title: scanError ? `Could not read the transcript: ${scanError}` : `Agent time ${fmtSpan(scan.agentMs)} over ${scan.turns} turns`,
+    title: scanError ? `Could not read the transcript: ${scanError}` : `Agent time ${fmtSpan(scan.agentMs)} over ${fmtTurns(scan.turns)}`,
     segs: [
-      ...(scanError ? ([{ kind: 'text', s: '⚠', bold: true }] as const) : []),
       { kind: 'icon', name: 'bot' },
+      ...(scanError ? ([{ kind: 'text', s: '⚠', warn: true }] as const) : []),
       { kind: 'text', s: 'agent', dim: true },
       { kind: 'text', s: fmtSpan(scan.agentMs), bold: true },
-      { kind: 'text', s: detail >= 1 ? `${scan.turns} ${scan.turns === 1 ? 'turn' : 'turns'}` : `${scan.turns}t`, dim: true },
+      { kind: 'text', s: fmtTurns(scan.turns), dim: true },
     ],
   })
   const input = (detail: Detail): Pill => ({
@@ -316,7 +317,7 @@ export function buildView(s: Stats, usage: SessionUsage, now: number): View {
       { kind: 'icon', name: 'upload' },
       { kind: 'text', s: 'in', dim: true },
       { kind: 'text', s: fmtTokens(inTokens), bold: true },
-      ...(detail >= 1 && cache !== undefined ? ([{ kind: 'text', s: `${Math.round(cache)}% cached`, dim: true }] as const) : []),
+      ...(detail >= 1 && cache !== undefined ? ([{ kind: 'text', s: `cache ${Math.round(cache)}%`, dim: true }] as const) : []),
     ],
   })
   const output: Pill = {
@@ -330,15 +331,15 @@ export function buildView(s: Stats, usage: SessionUsage, now: number): View {
       tone: 'cost',
       glyph: '$',
       title:
-        `Session cost $${usage.cost.usd.toFixed(2)}` +
-        (last !== undefined ? `. Last turn $${last.toFixed(2)}` : '') +
-        (avg !== undefined ? `. Average $${avg.toFixed(2)} a turn over ${scan.turns} turns` : '') +
+        `Session cost ${fmtUsd(usage.cost.usd)}` +
+        (last !== undefined ? `. Last turn ${fmtUsd(last)}` : '') +
+        (avg !== undefined ? `. Average ${fmtUsd(avg)} a turn over ${fmtTurns(scan.turns)}` : '') +
         (turnCosts.length > 1 ? `. Bars: the last ${turnCosts.length} turns` : ''),
       segs: [
         { kind: 'icon', name: 'coin' },
-        { kind: 'text', s: `$${usage.cost.usd.toFixed(2)}`, bold: true },
-        ...(detail >= 1 && last !== undefined ? ([{ kind: 'text', s: `last $${last.toFixed(2)}`, dim: true }] as const) : []),
-        ...(detail >= 2 && avg !== undefined ? ([{ kind: 'text', s: `⌀ $${avg.toFixed(2)}`, dim: true }] as const) : []),
+        { kind: 'text', s: fmtUsd(usage.cost.usd), bold: true },
+        ...(detail >= 1 && last !== undefined ? ([{ kind: 'text', s: `last ${fmtUsd(last)}`, dim: true }] as const) : []),
+        ...(detail >= 2 && avg !== undefined ? ([{ kind: 'text', s: `avg ${fmtUsd(avg)}`, dim: true }] as const) : []),
         ...(detail >= 2 && turnCosts.length > 1 ? ([{ kind: 'spark', values: turnCosts }] as const) : []),
       ],
     }
@@ -349,8 +350,8 @@ export function buildView(s: Stats, usage: SessionUsage, now: number): View {
   //   7d | out | agent, cost | (tests)        7d | out | agent, cost
   // The tests card is two rows tall: its label, then its verdict.
   // Narrow, the meters and the session stack as two grids of the same shape.
-  const meters = (detail: Detail): Column[] => [
-    [limitPill(limits[0], detail), limitPill(limits[1], detail)],
+  const meters = (detail: Detail, limit = detail): Column[] => [
+    [limitPill(limits[0], limit), limitPill(limits[1], limit)],
     [input(detail), output],
   ]
   const session = (detail: Detail): Column[] => {
@@ -363,10 +364,12 @@ export function buildView(s: Stats, usage: SessionUsage, now: number): View {
   return { meters, session, pills, limits, extras, shares, context, avg, last, cache }
 }
 
-// The layouts to try, roomiest first: two lines with full, then less, detail; then four lines.
 // Two lines at full, then less, detail; then four lines the same way. Detail goes before height.
+// The limits keep their reset time longest.
 export const layouts = (v: View): Column[][][] => [
-  ...([2, 1, 0] as const).map(d => [[...v.meters(d), ...v.session(d)]]),
+  ...([2, 1] as const).map(d => [[...v.meters(d), ...v.session(d)]]),
+  [[...v.meters(0, 1), ...v.session(0)]],
+  [[...v.meters(0), ...v.session(0)]],
   ...([2, 1, 0] as const).map(d => [v.meters(d), v.session(d)]),
 ]
 
