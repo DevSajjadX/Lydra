@@ -115,6 +115,7 @@ STALE_DAYS = 90
 STALE_PER_RUN = 10
 CHECKS_MAX = 40
 CONFIG = None  # the self-test sets a config dict here; None means read config_path()
+MAC = sys.platform == "darwin"
 BOOT_WAIT_S = 1800
 NET_WAIT_S = 300
 NET_RETRY_S = 5
@@ -513,9 +514,9 @@ def plain(msg):
         return tilde(msg)[:300]
     who = NAMES["chatgpt" if cli == "codex" else "claude"]
     if msg.startswith(("codex no command", "claude failed: FileNotFoundError")):
-        return f"The {cli} command was not found on this Mac."
+        return f"The {cli} command was not found on this computer."
     if msg.startswith("codex no skill folder"):
-        return "ChatGPT cannot find the Retro skill on this Mac."
+        return "ChatGPT cannot find the Retro skill on this computer."
     if msg.startswith("codex not offered: "):
         return not_offered(msg.split(": ", 1)[1])
     if msg.startswith("codex no model list"):
@@ -528,7 +529,7 @@ def plain(msg):
         if "TimeoutExpired" in msg:
             return f"{who} took too long."
         if re.search(r"not logged in|signed out|/login|codex login", msg, re.I):
-            return f"The {cli} command on this Mac is signed out."
+            return f"The {cli} command on this computer is signed out."
         unknown = re.search(r"'([^']+)' model is not supported", msg)
         if cli == "codex" and unknown:
             return not_offered(unknown.group(1))
@@ -913,10 +914,14 @@ def wait_net():
 
 def wait_after_boot():
     """Hold the daily run until BOOT_WAIT_S after boot: right after boot the VPN and network are often not ready."""
-    out = subprocess.run(["/usr/sbin/sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout
-    m = re.search(r"sec = (\d+)", out)
+    if MAC:
+        out = subprocess.run(["/usr/sbin/sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout
+    else:
+        with open("/proc/stat") as f:
+            out = f.read()
+    m = re.search(r"sec = (\d+)" if MAC else r"(?m)^btime (\d+)", out)
     if not m:
-        log(f"boot time unreadable ({out.strip()!r}), no boot wait")
+        log("boot time unreadable, no boot wait")
         return
     ready = int(m.group(1)) + BOOT_WAIT_S
     if ready > time.time():
@@ -1950,9 +1955,15 @@ def claude_denies():
     return paths, globs
 
 
+def app_support():
+    """Where desktop apps keep their data."""
+    home = os.environ["HOME"]
+    return f"{home}/Library/Application Support" if MAC else os.environ.get("XDG_CONFIG_HOME") or f"{home}/.config"
+
+
 def claude_blind():
     """Deny rules that keep Claude from ChatGPT's sessions and state."""
-    support = f"{os.environ['HOME']}/Library/Application Support"
+    support = app_support()
     paths = [codex_home(), f"{os.environ['HOME']}/.codex", os.path.abspath(f"{shared_dir()}/chatgpt"),
              f"{os.path.abspath(data_dir())}*/state/chatgpt",  # data folders a take-over moved aside
              f"{support}/Codex", f"{support}/OpenAI", f"{support}/com.openai.*"]
@@ -1966,26 +1977,40 @@ def within(path, top):
 def codex_profile(reads=(), projects=()):
     """ChatGPT's filesystem rules: {path or glob: "read"|"deny"}. The home, temp and disk folders are closed; then
     the skill, its own state, the rule files, the configured folders, `reads` and the session `projects` open.
-    A narrower entry beats a wider one in Codex, so nothing opens inside a denied folder; a deny glob beats both."""
+    A narrower entry beats a wider one in Codex on macOS, so nothing opens inside a denied folder; a deny glob beats both."""
     paths, globs = claude_denies()
     home = os.path.realpath(os.environ["HOME"])
     claude = os.environ.get("CLAUDE_CONFIG_DIR") or f"{home}/.claude"
     deny = ["~/.ssh", "~/.aws", "~/.gnupg", "~/.codex/auth.json", f"{codex_home()}/auth.json", f"{claude}/.credentials.json",
             os.path.abspath(shared_dir()), *(f"{claude}/{n}" for n in CLAUDE_TEXT), *paths]
     deny = list(dict.fromkeys(q for p in deny for q in (expand_home(p), os.path.realpath(expand_home(p)))))
-    closed = [home, "/private/tmp", "/private/var/folders", "/Volumes"]
+    closed = [home, *(("/private/tmp", "/private/var/folders", "/Volumes") if MAC else ("/tmp", "/var/tmp", "/run", "/mnt", "/media"))]
 
     cfg = load_config()
     skills = [d for root in cfg["skill_roots"] for d in [root, *glob.glob(f"{root}/*/")]]
     configured = [*codex_rules(cfg), *(p for g in cfg["agent_globs"] for p in glob.glob(g)), *skills, *cfg["work_roots"]]
     opened = [os.path.realpath(p) for p in [*configured, *reads]]
     # a session started in the home folder, or above a closed one, opens nothing
-    private = [os.path.realpath(p) for p in (claude, codex_home(), f"{home}/Library")]
+    apps = [f"{home}/Library"] if MAC else [app_support(), os.environ.get("XDG_DATA_HOME") or f"{home}/.local/share",
+                                            f"{home}/.local/state", f"{home}/.cache", f"{home}/.var", f"{home}/snap"]
+    apps = [os.path.realpath(p) for p in apps]
+    private = [os.path.realpath(p) for p in (claude, codex_home())] + apps
     for p in projects:
         real = os.path.realpath(p) if p.startswith("/") else ""
-        if os.path.isdir(real) and not any(within(c, real) for c in closed) and not any(within(real, x) for x in private):
+        if os.path.isdir(real) and not any(within(c, real) for c in closed) and not any(within(real, x) for x in private) and not any(within(x, real) for x in apps):
             opened.append(real)
     opened = [p for p in opened if not any(within(p, d) for d in deny)]
+
+    if not MAC:
+        # Codex on Linux cannot open a folder inside a closed one, and refuses a glob from the root. So nothing is
+        # open to begin with but the system's own files, and a deny is needed only inside an opened folder.
+        opened = list(dict.fromkeys([*opened, *(os.path.realpath(p) for p in (skill_dir(), state_dir()) if p)]))
+        tails = [f"**/{k}" for k in KEY_GLOBS] + [g for g in globs if g.startswith("**/")]
+        return {":minimal": "read", **dict.fromkeys(opened, "read"),
+                **{d: "deny" for d in deny if any(within(d, p) for p in opened)},
+                **{f"{p}/{g}": "deny" for p in opened if os.path.isdir(p) for g in tails},
+                **{f"{home}/{g}": "deny" for g in globs if not g.startswith("**/")},
+                f"{app_support()}/Claude*/**": "deny"}
 
     rules = {":root": "read", **dict.fromkeys(closed, "deny"), **dict.fromkeys(opened, "read")}
     # the skill and its own state open even inside Claude's state folder or a Library folder
@@ -1995,7 +2020,7 @@ def codex_profile(reads=(), projects=()):
         rules[f"{home}/{g}"] = "deny"
         if g.startswith("**/"):
             rules[f"/{g}"] = "deny"  # outside the home folder too
-    rules[f"{home}/Library/Application Support/Claude*/**"] = "deny"
+    rules[f"{app_support()}/Claude*/**"] = "deny"
     return rules
 
 

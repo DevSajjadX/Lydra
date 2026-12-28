@@ -9,7 +9,7 @@ on:
       tool:
         description: The tool to publish
         type: choice
-        options: [lydra-band]
+        options: [lydra-band, retro]
         required: true
       ref:
         description: The commit on main to build
@@ -54,13 +54,8 @@ jobs:
         run: |
           SHA=$(git rev-parse --verify --end-of-options "$REF^{commit}")
           git merge-base --is-ancestor "$SHA" origin/main || { echo "$REF is not on main" >&2; exit 1; }
-          VER=$(git show "$SHA:tools/$TOOL/.claude-plugin/plugin.json" | jq -r .version)
-          SHOWN=$(git show "$SHA:tools/$TOOL/hooks/version.ts" | sed -n "s/.*VERSION = '\([^']*\)'.*/\1/p")
-          [ "$VER" = "$SHOWN" ] || { echo "plugin.json says $VER, hooks/version.ts says $SHOWN" >&2; exit 1; }
-          mkdir out
-          git show "$SHA:LICENSE" > LICENSE
-          git archive --format=tar.gz --prefix="$TOOL/" --add-file=LICENSE -o "out/$TOOL-$VER.tar.gz" \
-            "$SHA:tools/$TOOL" .claude-plugin hooks types
+          bash scripts/tool-package.sh "$TOOL" "$SHA" out
+          VER=$(tar -xzOf out/*.tar.gz "$TOOL/.claude-plugin/plugin.json" | jq -r .version)
           tar -tzf "out/$TOOL-$VER.tar.gz"
           echo "VER=$VER" >> "$GITHUB_ENV"
           echo "SHA=$SHA" >> "$GITHUB_ENV"
@@ -85,7 +80,7 @@ jobs:
           if grep -qx 'tools.json' <<< "$NAMES"; then
             gh release download tools --pattern tools.json --output current.json
             CURRENT=current.json
-          elif grep -qE '\.tar\.gz$' <<< "$NAMES"; then
+          elif grep -v '^python-' <<< "$NAMES" | grep -qE '\.tar\.gz$'; then
             # An empty list here would drop the other tool and allow an older version.
             echo "The release has packages but no tools.json. Upload the one from the last run's tools-list" >&2
             echo "artifact. If no run ever finished, delete the packages." >&2
@@ -101,6 +96,25 @@ jobs:
           path: |
             current.json
             out/tools.json
+
+      # Retro's Python goes first. The signed package holds the checksums, and Lydra checks them again.
+      - name: Store Retro's Python
+        if: inputs.tool == 'retro'
+        # This `bash` stops on a failed `jq` in the middle of a pipe.
+        shell: bash
+        run: |
+          tar -xzOf "out/$TOOL-$VER.tar.gz" retro/python.json > python.json
+          ID=$(jq -r .id python.json); FROM=$(jq -r .from python.json)
+          jq -e '.id and .from and (.files | length > 0)' python.json
+          jq -r '.files | to_entries[] | [.key, .value.build, .value.sha256] | @tsv' python.json |
+          while IFS=$'\t' read -r SYSTEM BUILD SHA256; do
+            NAME="python-$ID-$SYSTEM.tar.gz"
+            # Already there: a Lydra can be downloading it.
+            ! gh release view tools --json assets --jq '.assets[].name' | grep -qxF "$NAME" || continue
+            curl -fsSL --retry 3 -o "$NAME" "$FROM-$BUILD-install_only_stripped.tar.gz"
+            echo "$SHA256  $NAME" | sha256sum -c -
+            gh release upload tools "$NAME" --clobber
+          done
 
       # tools.json goes last: until then, no Lydra sees the new version.
       - name: Publish

@@ -1,8 +1,8 @@
 # Retro automation
 
-The background part of Retro, on macOS. It reviews idle Claude Code sessions with a headless `claude -p` call and idle ChatGPT (Codex) sessions with `codex exec` (see [Brands](#brands)), and leaves retro proposals in an inbox. A weekly and a monthly mode review stored observations and the rule files, skills and notes of the setup. The `retro` skill in [tools/retro](../retro) does the reviewing. This folder holds the job, not the skill.
+The background part of Retro, on macOS and Linux. It reviews idle Claude Code sessions with a headless `claude -p` call and idle ChatGPT (Codex) sessions with `codex exec` (see [Brands](#brands)), and leaves retro proposals in an inbox. A weekly and a monthly mode review stored observations and the rule files, skills and notes of the setup. The `retro` skill in [tools/retro](../retro) does the reviewing. This folder holds the job, not the skill.
 
-Lydra will install, update and run it. Until a Lydra release does that, there is no supported way to install it, and it has no installer of its own.
+Lydra installs, updates and runs it. There is no other supported way to install it. `package/build.py` packs it, `package/python.json` names the Python it runs with, and `.github/workflows/tools.yml` signs and publishes both.
 
 This folder has its own license, not MIT: see [LICENSE.md](LICENSE.md).
 

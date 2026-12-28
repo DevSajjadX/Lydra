@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"$HOME/Library/Application Support/io.github.esi-abolfazl.lydra/tools/retro.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" --notice",
+            "command": "d=\"$HOME/Library/Application Support\"; [ -d \"$d\" ] || d=\"${XDG_DATA_HOME:-$HOME/.local/share}\"; f=\"$d/io.github.esi-abolfazl.lydra/tools/retro.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" --notice",
             "timeout": 10
           }
         ]

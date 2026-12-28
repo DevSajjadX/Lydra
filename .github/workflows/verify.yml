@@ -51,9 +51,13 @@ jobs:
       - if: matrix.os == 'macos-latest'
         run: pnpm test:ui
 
-  # Lydra Band's scan runs on the user's macOS awk, dd and od, and Retro's automation is macOS only.
+  # Lydra Band's scan runs on the user's own awk, dd and od, and Retro runs on macOS and Linux.
   tools:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
         with:

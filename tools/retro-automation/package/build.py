@@ -24,6 +24,7 @@ FILES = [
     (PACKAGE / "plugin.json", ".claude-plugin/plugin.json"),
     (PACKAGE / "hooks.json", "hooks/hooks.json"),
     (PACKAGE / "retro.sh", "retro.sh"),
+    (PACKAGE / "python.json", "python.json"),
 ]
 CALLER = "The caller gives its path."
 PLUGIN_PATH = "Its path is ${CLAUDE_PLUGIN_ROOT}/skills/retro/reviewer.md."
