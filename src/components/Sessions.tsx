@@ -120,8 +120,8 @@ function Row({ s, account, box, onAccount }: { s: LiveSession; account?: Account
       <div className="session-top">
         <b className={s.title ? "" : "dim"} dir="auto">{title}</b>
         {!asking && (
-          <button type="button" className="btn danger" ref={stopButton} data-stop aria-label={busy ? `Stopping ${title}` : `Stop ${title}`} aria-disabled={busy || undefined} data-busy={busy || undefined}
-            onClick={(e: MouseEvent) => { if (!busy && settled(e)) box.ask(key); }}>{busy ? "Stopping…" : "Stop"}</button>
+          <button type="button" className="btn" ref={stopButton} data-stop aria-label={busy ? `Stopping ${title}` : `Stop ${title}`} aria-disabled={busy || undefined} data-busy={busy || undefined}
+            onClick={(e: MouseEvent) => { if (!busy && settled(e)) box.ask(key); }}>{busy ? "Stopping…" : "Stop…"}</button>
         )}
       </div>
       <p className="session-sub">

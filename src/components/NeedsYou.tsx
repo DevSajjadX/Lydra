@@ -2,11 +2,12 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { hostKey, hostLabel, machineLine, timeText } from "../hub";
 import { ThisComputer } from "../system";
-import type { StatusPayload } from "../types";
+import type { Machine, StatusPayload } from "../types";
 import type { NeedsItem } from "../needsYou";
 import type { HubData } from "../useHub";
 import { ChevronRightIcon, NeedsYouIcon } from "./icons";
 import { placeLabel } from "./Frame";
+import type { Notice } from "./HubViews";
 import { useRoving } from "./useRoving";
 import { useRowSlides } from "./motion";
 import { useSettled } from "./useSettled";
@@ -139,23 +140,30 @@ export const pendingReads = (d: HubData) => (d.view?.machines ?? []).filter((m) 
   return (!d.jobs[k] && !d.jobErrors[k]) || (m.state === "online" && !!m.owner && !d.channels[k] && !d.channelErrors[k]);
 });
 
-/** What stands under the list, or alone when there is none. A failure without a row has its text here. */
-export function NeedsStates({ items, d, status, statusError, failures, onRetry }: StatesProps) {
+/** Machines that could not be read, for the list's footer. A machine with a problem that has a fix is an item. */
+export function unreadNotices(items: NeedsItem[], d: HubData): Notice[] {
   const machines = d.view?.machines ?? [];
+  const line = (m: Machine, text: string): Notice => ({ key: hostKey(m.name), text });
   const offline = machines
     .filter((m) => m.state === "offline")
     .map((m) => {
       const at = d.seen[hostKey(m.name)];
-      return `${hostLabel(m.name)} is offline${at ? `, last read ${timeText(new Date(at).toISOString())}.` : ". Not read since Lydra started."}`;
+      return line(m, `${hostLabel(m.name)} is offline${at ? `, last read ${timeText(new Date(at).toISOString())}.` : ". Not read since Lydra started."}`);
     });
   // What answered but cannot be checked. A stopped hub on this Mac is usually an item of its own.
   const unchecked = machines
     .filter((m) => m.state === "error" || (m.state === "down" && !items.some((i) => i.type === "hub")))
     .map((m) =>
-      m.name === null && d.view?.daemon === "starting"
+      line(m, m.name === null && d.view?.daemon === "starting"
         ? "Starting the background hub… After an update this can take a minute."
-        : `${hostLabel(m.name)} could not be checked: ${machineLine(m).text}`);
-  const unread = [...offline, ...unchecked];
+        : `${hostLabel(m.name)} could not be checked: ${machineLine(m).text}`));
+  return [...offline, ...unchecked];
+}
+
+/** What stands under the list, or alone when there is none. A failure without a row has its text here. */
+export function NeedsStates({ items, d, status, statusError, failures, onRetry }: StatesProps) {
+  const machines = d.view?.machines ?? [];
+  const unread = unreadNotices(items, d).map((n) => n.text);
   const pending = pendingReads(d);
   const errors = [
     ...(statusError ? [statusError] : []),
@@ -186,9 +194,7 @@ export function NeedsStates({ items, d, status, statusError, failures, onRetry }
         <Empty title="Nothing needs you">
           <p className="dim">{unread.length ? unread.join(" ") : "Failed jobs, approvals and sign-ins show up here."}</p>
         </Empty>
-      ) : (
-        unread.map((o) => <p key={o} className="empty">{o}</p>)
-      )}
+      ) : items.length === 0 && unread.map((o) => <p key={o} className="empty">{o}</p>)}
     </>
   );
 }

@@ -226,6 +226,7 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
             {failed ? <RunOutput key={j.run.lastRunAt} d={d} m={m} j={j} fmt={fmt} whole /> : <JobOutput m={m} j={j} fmt={fmt} />}
             <Command text={cmdText(spec.cmd)} fold={!change} />
             <div className="box facts">
+              {multi && <Fact name="Runs on">{hostLabel(m.name)}</Fact>}
               <Fact name="Schedule">{scheduleText(spec.schedule)}</Fact>
               <Fact name="Working folder" mono={!!spec.cwd}>{folder}</Fact>
               <Fact name="Timeout">{timeoutText(spec.timeoutSecs)}</Fact>
@@ -234,16 +235,6 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
                   {change ? <CmdText text={env.map(envName).join(", ")} /> : <Fold lines={2} all={`Show all ${env.length}`}><CmdText text={env.map(envName).join(", ")} /></Fold>}
                 </Fact>
               )}
-              {multi && <Fact name="Machine">{hostLabel(m.name)}</Fact>}
-            </div>
-          </>
-        )}
-        {/* One place for both orders: an open picker keeps its ticks through Approve. */}
-        {channels}
-        {!pending && (
-          <>
-            <PlaceLink onClick={() => onNotifications(m.name, name)}>Show notifications</PlaceLink>
-            <div className="box facts">
               <Fact name="Added by">{cap(whoName(spec.addedBy, spec.createdBy))}</Fact>
               {spec.changedBy && <Fact name="Last changed by">{cap(whoName(spec.changedBy, "agent"))}</Fact>}
             </div>
@@ -260,6 +251,9 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
             )}
           </>
         )}
+        {/* One place for both orders: an open picker keeps its ticks through Approve. */}
+        {channels}
+        {!pending && <PlaceLink onClick={() => onNotifications(m.name, name)}>Show notifications</PlaceLink>}
         {!addOwner && (
           <section className="apart" aria-label="Remove">
             <button type="button" className="btn danger" data-remove disabled={owner} aria-disabled={!!busy || r.saving || confirm || undefined}

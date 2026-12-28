@@ -29,7 +29,7 @@ It lives in the menu bar and sits next to the Claude windows it manages. The win
 - What it does: `README.md`. Terms: `CONTEXT.md`. Channel rules: `docs/adr/0004-channel-defaults-and-source-exceptions.md`.
 - The hub shows on macOS only. Without it, accounts and settings must stand alone.
 - Limit meter colors match usage-band, so they do not follow the brand.
-- An expanded or selected account does not repeat its small meters (`kb/expanded-row-hides-summary.md`).
+- A selected account keeps its small meters. Only a row that expands in place hides them (`kb/expanded-row-hides-summary.md`).
 
 ## Brand Commitments
 

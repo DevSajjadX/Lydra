@@ -113,8 +113,8 @@ its own. The one exception is Fable's violet (`--sfab`).
 The owner sets the list's width with the divider: drag it, use the arrow keys, or double-click for 360px. One width serves every
 place and is kept. List and details never get less than 320px each.
 
-The toolbar's first button (Control-Command-S) switches the sidebar to icons only and back. There, names are tooltips, and counts,
-numbers and dots stay at the icon's right.
+The toolbar's first button (Control-Command-S) switches the sidebar to icons only and back. There, the mark stands
+under the window buttons, names are tooltips, and each count, number or dot is one badge at the icon's top right.
 
 Every form or page that replaces the details has a Back arrow left of its title, never only a Cancel at the bottom: the owner wants to return at once, from the top left. In one column the toolbar's Back does this. Both ask before a changed form closes.
 
@@ -190,7 +190,7 @@ The parts live in `src/App.css` and `src/components/`. Use them before you write
 - **Removing** an account, a job, a channel or a machine has one form: "Remove <thing>…" stands last in the
   details, never in the pinned bar. The question stands in `Pane`'s `note`, "Cancel" and "Remove <thing>" in the
   pinned bar. A source, a notification, an agent app and a session ask inline.
-- **Notices about other machines** (`NoticeFoot`): with rows on screen in Notifications, Jobs and Channels they
+- **Notices about other machines** (`NoticeFoot`): with rows on screen in Needs You, Notifications, Jobs and Channels they
   stand in the list's footer, at most two, then "and N more". Callouts stand above only a list with no rows.
 - **Footers**: a list's footer shows only with something to say. It is as high as the pinned bar, so their top
   lines meet. It takes its room from the list, so no row and no pinned button moves.
@@ -219,4 +219,4 @@ The parts live in `src/App.css` and `src/components/`. Use them before you write
 - **Don't** put a box inside a box.
 - **Don't** put a small label above a heading, or a colored bar down one side of a box.
 - **Don't** draw an icon by hand or type a character as an icon.
-- **Don't** repeat a selected account's small meters beside its details.
+- **Don't** hide a row's own content when it is selected. Its details open beside it, and the list stays comparable (a selected account keeps its small meters).

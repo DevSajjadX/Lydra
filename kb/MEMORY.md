@@ -8,7 +8,7 @@ What this project has learned: the owner's answers, rules they set, and mistakes
 
 ## Rules and choices
 - [No tokens, ever](no-tokens.md) · no Claude tokens or cookies; network only to the updater, user channels and the user's own hosts
-- [Expanded row hides its summary](expanded-row-hides-summary.md) · an open row drops the mini meters its details repeat
+- [Expanded row hides its summary](expanded-row-hides-summary.md) · only for a row that expands in place; a selected row beside its details keeps its meters
 
 ## Mistakes not to repeat
 - [Unix-only tests need a gate](unix-only-tests.md) · symlinks, file modes, / paths or scratch paths: add #[cfg(unix)] before a push

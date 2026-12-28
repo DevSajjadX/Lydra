@@ -136,8 +136,7 @@ export default function NoteDetails({ x, d, onJob, onReview, onChangeWhere, fail
         <section aria-label="Details">
           <h3>Details</h3>
           <div className="box facts">
-            <Fact name="Source" mono><CmdText text={claimText(n.source)} /></Fact>
-            <Fact name="Sent">{timeText(n.ts)}</Fact>
+            {n.run && <Fact name="Source" mono><CmdText text={claimText(n.source)} /></Fact>}
             <Fact name="Machine">{hostLabel(m.name)}</Fact>
             {n.addedBy && <Fact name="Added by">{cap(whoName(n.addedBy, "agent"))}</Fact>}
             <Claims o={n.addedBy} />

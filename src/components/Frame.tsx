@@ -52,7 +52,7 @@ function Mark({ place, marks }: { place: Place; marks: Marks }) {
   if (place === "needs") return marks.needs > 0 && <><span className="sr-only">, </span><span className="count">{badgeText(marks.needs)}</span></>;
   if (place === "notifications")
     return marks.unread > 0 && (
-      <span className="unread">
+      <span className={marks.unread > 99 ? "unread long" : "unread"}>
         {marks.unreadError && <span className="bad" role="img" aria-label="includes an error"><CircleXIcon /></span>}
         <span className="sr-only">, </span>{badgeText(marks.unread)}<span className="sr-only"> unread</span>
       </span>
@@ -84,8 +84,7 @@ export function Sidebar({ place, marks, onPlace, foot, rail }: { place: Place; m
   );
   return (
     <aside className={`side${rail ? " rail" : ""}`}>
-      {/* The window buttons fill the top of the rail. */}
-      <div className="side-top" data-tauri-drag-region="deep">{!rail && <BrandMark />}</div>
+      <div className="side-top" data-tauri-drag-region="deep"><BrandMark /></div>
       <nav aria-label="Places" {...roving}>
         {PLACES.map(([id, label, Icon]) => item(id, label, Icon))}
         <span className="sp-grow" />

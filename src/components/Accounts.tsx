@@ -46,6 +46,8 @@ export function problemOf(a: AccountStatus): { cls: string; text: string } | nul
 export const SIGN_IN_NOTE = LINUX
   ? "Click Open here, then sign in within 10 minutes. After that, the browser opens your default account."
   : "Quit your other Claude windows before you sign in. The sign-in can open in another account.";
+/** The row's short form: its own Open needs the warning, the details say why. */
+const SIGN_IN_ROW = LINUX ? SIGN_IN_NOTE : "Quit your other Claude windows first.";
 
 export const SAME_LOGIN_NOTE = "One of the two has the wrong sign-in. Quit all Claude windows, open that account here, sign out in Claude, then sign in again.";
 
@@ -156,7 +158,7 @@ export function AccountRow({ a, selected, nowMs, opening, leaving, openError, ot
       </div>
       {note && (
         <div role="gridcell" className="acct-notes">
-          <p className="dim">{SIGN_IN_NOTE}</p>
+          <p className="dim">{SIGN_IN_ROW}</p>
         </div>
       )}
     </div>

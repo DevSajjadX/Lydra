@@ -8,7 +8,7 @@ import NeedsDetails, { headOf, type DecisionKind, type Owned } from "./component
 import AddAccount from "./components/AddAccount";
 import { BackIcon, NeedsYouIcon, PlusIcon, SidebarIcon, UpdateIcon } from "./components/icons";
 import { PlaceMenu, placeLabel, PLACES, Sidebar, useLayout, type Marks, type Place } from "./components/Frame";
-import { NeedsList, NeedsStates, pendingReads, type RowAct } from "./components/NeedsYou";
+import { NeedsList, NeedsStates, pendingReads, unreadNotices, type RowAct } from "./components/NeedsYou";
 import { Callout, Empty, Failed, Loading } from "./components/Views";
 import { foldedJobs, needsYou, type NeedsItem } from "./needsYou";
 import Settings from "./components/Settings";
@@ -1875,7 +1875,7 @@ export default function App() {
     <TwoPane
       open={detailsOpen}
       label={item ? `${item.text} details` : undefined}
-      foot={failLine}
+      foot={<>{items.length > 0 && pendingReads(hub).length === 0 && <NoticeFoot onOpen={openMachine} onAll={() => goPlace("machines")} list={unreadNotices(items, hub)} />}{failLine}</>}
       list={
         <>
           <NeedsList items={items} folded={unfolded.current ? [] : folded} d={hub} failures={failures} selected={needs.selected} actOf={actOf} onSelect={select} onShow={show}

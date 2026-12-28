@@ -43,7 +43,7 @@ function Card({ a, opening = false, openError, onOpen = noop, otherRunning = fal
 const TASK = { id: "t1", name: "Daily report", enabled: true, kind: "code" as const, lastRunAt: "2026-10-14T11:00:00.000Z", fireAt: null, cron: "0 9 * * *", stale: false };
 const row = (name = "WORK") => screen.getByRole("row", { name: new RegExp(`^${name}(, use next)?$`) });
 const details = () => screen.getByRole("region", { name: "details" });
-const NOTE = "Quit your other Claude windows before you sign in. The sign-in can open in another account.";
+const NOTE = /^Quit your other Claude windows/;
 
 describe("Account row and details", () => {
   it("renders the row and details from a fixture status", () => {

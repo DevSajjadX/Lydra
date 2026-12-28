@@ -19,6 +19,7 @@ export function AccountHead({ a, as: Title = "h2" }: { a: AccountStatus; as?: "h
       <Chip a={a} />
       <Title id="pane-title" className="ellipsis" title={shownName(a)}>{shownName(a)}</Title>
       {a.plan && <span className="dim nowrap">{a.plan}</span>}
+      {a.useNext && <span className="tag use-next">Use next</span>}
     </>
   );
 }

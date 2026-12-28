@@ -18,15 +18,28 @@ button, input, select { font: inherit; color: inherit; }
 .side { width: 200px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); -webkit-user-select: none; user-select: none; }
 .side-top { height: var(--bar-h); flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 14px; }
 .brand-mark { width: 28px; height: 25px; }
-/* Icons only. As wide as the room for the macOS window buttons; a count, number or dot stands at the icon's right. */
+/* Icons only. As wide as the room for the macOS window buttons, which stand above the mark. Every mark on a place
+   is one badge at its icon's top right; one with an error grows to the left, so "99+" stays inside. */
 .side.rail { width: 84px; }
-.side.rail nav { padding-inline: 6px; }
-.rail .place { position: relative; justify-content: center; height: max(34px, 1.6em); padding: 0; }
-.rail .place :is(.count, .unread, .dot-mark) { position: absolute; left: calc(50% + 6px); margin: 0; padding: 0; font-size: var(--fs-tag); }
-.rail .place .count { top: 2px; min-width: 16px; height: max(16px, 1.4em); padding: 0 3px; border-radius: 8px; }
-.rail .place .dot-mark { left: calc(50% + 10px); top: 6px; }
-.rail .place .unread { left: calc(50% + 11px); top: 0; bottom: 0; flex-direction: column; justify-content: center; gap: 0; line-height: 1.1; }
-.rail .side-restart { padding: 0; }
+.rail .side-top { justify-content: center; }
+.mac .rail .side-top { height: calc(var(--bar-h) + 34px); align-items: flex-end; padding-bottom: var(--s1); }
+.side.rail nav { align-items: center; gap: var(--s1); padding-top: 6px; }
+.rail .place { position: relative; justify-content: center; width: 44px; height: max(38px, 1.6em); padding: 0; border-radius: 8px; }
+.rail .place > svg { width: 19px; height: 19px; }
+.rail .place :is(.count, .unread, .dot-mark) { position: absolute; top: 3px; left: calc(50% + 7px); margin: 0; }
+.rail .place :is(.count, .unread) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 16px; height: max(16px, 1.4em); padding: 0 4px; border-radius: max(8px, 0.7em);
+  background: var(--count); color: #fff; font-size: var(--fs-tag); font-weight: 650; box-shadow: 0 0 0 2px var(--side);
+}
+.rail .place .unread:has(.bad) { left: auto; right: -17px; padding: 0 3px; background: var(--att); color: var(--side); }
+.rail .place .unread .bad { color: inherit; }
+.rail .place .unread .bad svg { width: 10px; height: 10px; }
+/* "99+" is wide: it grows to the left too, and its error icon is smaller. */
+.rail .place .unread.long { left: auto; right: -17px; }
+.rail .place .unread.long:has(.bad) { gap: 1px; padding: 0 2px; }
+.rail .place .unread.long .bad svg { width: 8px; height: 8px; }
+.rail .place .dot-mark { top: 6px; left: calc(50% + 9px); width: 7px; height: 7px; }
+.rail .side-restart { width: 44px; padding: 0; }
 .side-toggle { margin-left: -6px; }
 .side nav { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px 10px 12px; }
 .place {
@@ -46,7 +59,7 @@ button, input, select { font: inherit; color: inherit; }
 .unread { display: inline-flex; align-items: center; gap: 4px; color: var(--dim); font-size: var(--fs-small); padding-right: 6px; }
 .unread .bad { display: inline-flex; color: var(--att); }
 .unread .bad svg { width: 13px; height: 13px; }
-.place[aria-current="page"] :is(.unread, .bad) { color: var(--saffron-ink); }
+.side:not(.rail) .place[aria-current="page"] :is(.unread, .bad) { color: var(--saffron-ink); }
 .dot-mark { width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; flex: none; background: var(--att); }
 .place[aria-current="page"] .dot-mark { background: var(--saffron-ink); }
 .bar { container: bar / inline-size; min-height: var(--bar-h); flex: none; display: flex; align-items: center; gap: var(--s2); padding: 0 14px 0 18px; border-bottom: 1px solid var(--line); -webkit-user-select: none; user-select: none; }
@@ -123,6 +136,7 @@ input[role="switch"]:disabled { cursor: default; }
 .lrow[aria-current="true"] :is(.lrow-sub, .lrow-main ~ svg) { color: var(--sel-dim); }
 /* A failure stays red on the selected row. */
 .lrow[aria-current="true"] .lrow-sub.hot-text { color: var(--hot-text); }
+.lrow[aria-current="true"] .lrow-sub.warn-text { color: var(--warn-text); }
 .lrow:disabled { opacity: 0.5; cursor: default; }
 .a-list .lrow:focus-visible { outline-offset: -2px; }
 
@@ -314,7 +328,7 @@ input[role="switch"]:disabled { cursor: default; }
 }
 .callout .warn-icon { flex: none; margin-top: 2px; color: var(--warn-text); }
 
-/* Account list: one row per account, details expand in place */
+/* The placeholder rows while a list loads. */
 .a-list { margin: 0; padding: 0; list-style: none; background: var(--tile-bg); border: 1px solid var(--tile-edge); border-radius: var(--tile-radius); }
 .a-item + .a-item { border-top: 1px solid var(--tile-edge); }
 .a-item:first-child { border-radius: var(--tile-radius) var(--tile-radius) 0 0; }
@@ -336,8 +350,8 @@ input[role="switch"]:disabled { cursor: default; }
 .acct[aria-selected="true"] { background: var(--sel); box-shadow: inset 0 0 0 1px var(--sel-edge); }
 .acct[aria-selected="true"]::before, .acct[aria-selected="true"] + .acct::before { display: none; }
 .acct[aria-selected="true"] :is(.a-sub, .m, .acct-notes .dim) { color: var(--sel-dim); }
-/* The plain track is the same tone as the selected fill. */
-.acct[aria-selected="true"] .track { background: color-mix(in srgb, var(--ink) 25%, var(--sel)); }
+/* The plain track is the same tone as the selected fill, and a darker one makes a low meter look full. */
+.acct[aria-selected="true"] .track { background: var(--page); }
 .acct:focus-visible { outline-offset: -2px; }
 .acct-cell, .acct-open { display: contents; }
 .acct .chip { grid-column: 1; grid-row: 1; align-self: start; }
@@ -373,11 +387,9 @@ input[role="switch"]:disabled { cursor: default; }
 .as-move::after { content: "Move to…"; height: 0; visibility: hidden; }
 .tasks > .fact > span:first-child { flex: none; white-space: nowrap; }
 /* Side by side; under each other once large text would leave the bars no room. */
-.a-mini { grid-column: 2; grid-row: 3; display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5em, 1fr)); gap: 5px; }
+.a-mini { grid-column: 2; grid-row: 3; display: grid; grid-template-columns: repeat(auto-fit, minmax(6.2em, 1fr)); gap: 5px 12px; }
 .a-mini .m { display: grid; grid-template-columns: 1.28em minmax(0, 1fr) 3em; gap: 5px; align-items: center; font-size: var(--fs-tag); line-height: max(14px, 1.27em); color: var(--dim); }
-.a-mini .pct { text-align: right; color: var(--text); }
-/* Beside the details, the selected row's meters would repeat them; the space stays. */
-@media (min-width: 680px) { .acct[aria-selected="true"] .a-mini { visibility: hidden; } }
+.a-mini .pct { text-align: left; color: var(--text); }
 .pane-note .check-row { padding: 0; }
 .group-meta { font-weight: 400; color: var(--dim); }
 
@@ -386,6 +398,7 @@ input[role="switch"]:disabled { cursor: default; }
 .details p { margin: 0; overflow-wrap: anywhere; }
 .details > section { min-width: 0; }
 .details h3, .editor h3 { margin: 0; font-size: var(--fs-small); font-weight: 600; line-height: 28px; }
+.details > section:first-child > h3 { padding-bottom: 4px; line-height: 20px; }
 .read-at { margin-top: -6px; font-size: var(--fs-small); }
 .box.facts > * { padding: 0; }
 .box.facts .fact { padding-block: 4px; }
@@ -499,6 +512,7 @@ button.fact { cursor: pointer; }
 .row .hint { font-size: var(--fs-small); color: var(--dim); }
 /* The hint gets its own line, so a pick never changes the row's height. */
 .row.wrap > .hint { flex-basis: 100%; }
+@media (min-width: 680px) { .row.wrap > .hint { margin-top: -16px; } }
 .fact-value.stack { flex-direction: column; align-items: flex-end; }
 .box.facts .fact.tall { flex-direction: column; align-items: stretch; gap: 0; }
 .fact.tall > .fact-name { max-width: none; }
@@ -531,17 +545,21 @@ button.fact { cursor: pointer; }
 .dot.unread { background: var(--ink); }
 
 .group-h { overflow-wrap: anywhere; font-size: var(--fs-small); font-weight: 600; color: var(--dim); margin: var(--s1) 0 var(--s1) var(--s1); }
+.settings .group-h { margin-left: 0; }
 section > .a-list { margin-top: 0; }
 /* A group's heading row sticks while its accounts scroll. */
 .list-scroll > .skeleton-head { height: 38px; margin: 0; }
 .list-scroll > .skeleton-head + * { margin-top: 0; }
 .group-line { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s2); min-height: 38px; padding: 8px 0 2px 10px; background: var(--page); }
+/* Its button stands under the toolbar's. */
+@media (min-width: 680px) { .group-line { padding-right: 6px; } }
 .group-line > :first-child { min-width: 0; }
 .group-line .group-h { margin: 0; padding: 6px 0; font-weight: 400; }
 .group-line .group-h:not(:has(b)) { font-weight: 600; }
 .group-line .group-h b { margin-right: var(--s1); font-weight: 600; color: var(--text); }
 .group-line .icon-btn[aria-expanded="true"] { background: var(--btn-hover); color: var(--text); }
 .list-scroll > .error, .list-note { margin-bottom: 0; padding: 0 10px; font-size: var(--fs-small); }
+.list-note { padding-top: 8px; }
 .group-pop { width: 300px; max-height: none; overflow: visible; padding: 0; }
 .group-opt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: 10px var(--s3); }
 .group-opt + .group-opt { border-top: 1px solid var(--btn-edge); }
@@ -582,7 +600,7 @@ section > .a-list { margin-top: 0; }
 /* An error line has a mark that is not only color. */
 .log .err, .run-box > .err { position: relative; color: var(--hot-text); border-left: 2px solid var(--hot); padding-left: 6px; }
 .err > .sr-only { -webkit-user-select: none; user-select: none; }
-.log { background: var(--group); border: 1px solid var(--tile-edge); border-radius: 6px; padding: 6px 8px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 240px; overflow-y: auto; }
+.log { background: var(--group); border: 1px solid var(--tile-edge); border-radius: var(--tile-radius); padding: var(--s2) var(--s3); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 240px; overflow-y: auto; }
 .run-log { height: 240px; }
 .run-log > p { margin-bottom: var(--s2); }
 div.run-log { font-family: var(--font); white-space: normal; }
@@ -715,6 +733,7 @@ div.run-log { font-family: var(--font); white-space: normal; }
 .chan-status .old, .chan-status .old * { color: var(--dim); }
 .box.recent > .lrow { min-height: 0; padding: var(--s2) 0; border-radius: 0; }
 .box.recent > div.lrow { cursor: default; background: none; }
+.box.recent > * + * { border-top: 1px solid var(--line); }
 .box.recent b { font-weight: 500; }
 .radios { border: 0; margin: 0; padding: 0; min-width: 0; }
 .radios legend { padding: 0; margin-bottom: 4px; }
@@ -724,6 +743,8 @@ div.run-log { font-family: var(--font); white-space: normal; }
 .setup-said { min-height: calc(var(--fs-small) * 1.4); }
 .radios .ck > input { width: auto; height: auto; margin: 0; accent-color: var(--saffron); }
 .field.radios > .opt input { margin-top: 3px; }
+/* A question of its own, not one more of the radios above it. */
+.details .field.level { margin-top: var(--s2); }
 .field.level select, .add-form .field > select { width: auto; max-width: 100%; justify-self: start; }
 .add-form { max-width: 400px; }
 .switch-fact label.fact { cursor: pointer; padding-block: var(--s2); }
@@ -733,6 +754,8 @@ input[role="switch"][aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .box.facts .fact > .show-in { min-width: 0; }
 /* Remove stands apart from the rest of the details. */
 .details > .apart { margin-top: var(--s3); }
+/* The empty "Saved" line above it is already that room. */
+.details > section:has(> .setup-said:last-child) + .apart { margin-top: 0; }
 .note-row { align-items: flex-start; gap: var(--s2); min-height: 56px; scroll-margin-top: 30px; }
 .note-row:focus-visible { outline-offset: -2px; }
 .note-dot { flex: none; width: 8px; line-height: 18px; }
@@ -750,16 +773,18 @@ input[role="switch"][aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .note-ico.warn { color: var(--warn-text); }
 .note-text, .note-full { white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-full { font-weight: 600; }
-.note-details { padding: var(--s2) 10px; border-radius: var(--btn-radius); background: var(--group); line-height: 1.45; }
+.note-details { padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--tile-radius); background: var(--group); line-height: 1.45; }
 .details section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); min-width: 0; }
 .details section > h3 { margin-bottom: calc(-1 * var(--s1)); }
 .icon-btn.delete-btn:not([aria-disabled="true"]) { color: var(--hot-text); }
 .pin > .pin-text { flex: 1; margin: 0; text-align: center; }
 .pane-details > .empty-state { align-content: center; flex: 1; }
-.run-box { font-size: var(--fs-mono); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; background: color-mix(in srgb, black 8%, var(--tile-bg)); }
+.run-box { font-size: var(--fs-mono); padding: var(--s2) var(--s3); border-radius: var(--tile-radius); white-space: pre-wrap; overflow-wrap: anywhere; background: color-mix(in srgb, black 8%, var(--tile-bg)); }
 .run-box > span { display: block; min-height: 1.4em; }
 
-/* Sessions: one row each, the question inside it. */
+/* Sessions: one row each, the question inside it. The link keeps its 24px without making its row taller. */
+.session-sub .show-in { margin-block: -4px; }
+@media (max-width: 679px) { .column:has(> .sessions) { padding-inline: 6px; } }
 .sessions { margin: 0; padding: 0; list-style: none; }
 .session { display: grid; gap: var(--s1); padding: var(--s2) 0; }
 .session + .session { border-top: 1px solid var(--line); }
