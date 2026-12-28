@@ -11,6 +11,7 @@ pub mod log;
 pub mod routes;
 pub mod secrets;
 pub mod setup;
+pub mod setup_api;
 pub mod store;
 pub mod tls;
 

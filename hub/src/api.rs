@@ -8,6 +8,7 @@ use crate::history;
 use crate::jobs::{self, Change, Job, JobState, RunState, Schedule};
 use crate::runner::{self, Reason};
 use crate::scheduler;
+use crate::setup_api;
 use axum::body::Bytes;
 use axum::extract::{Extension, Path, Query, Request, State};
 use axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
@@ -73,11 +74,16 @@ pub fn router(hub: Arc<Hub>, local: bool) -> Router {
         .route("/v1/channels/{name}/test", post(channels_api::test))
         .route("/v1/sources", get(channels_api::sources))
         .route("/v1/sources/{source}/{channel}", put(channels_api::set_source))
+        .route("/v1/setup/close", post(setup_api::close))
         .route("/v1/tokens/rotate", post(rotate));
     // Windows has no signal that asks lydrad to stop.
     let owner = if local && cfg!(windows) { owner.route("/v1/shutdown", post(shutdown)) } else { owner };
-    let owner = owner.route_layer(from_fn(require_owner));
+    // Merged apart: its GET is for agents too, its PUT for the owner alone.
+    let publish = Router::new().route("/v1/setup", put(setup_api::publish));
+    let owner = owner.merge(publish).route_layer(from_fn(require_owner));
     Router::new()
+        .route("/v1/setup", get(setup_api::show))
+        .route("/v1/setup/ask", post(setup_api::ask))
         .route("/v1/status", get(status))
         .route("/v1/notify", post(notify))
         .route("/v1/history", get(history_after))
@@ -905,6 +911,14 @@ mod tests {
         assert_eq!(remote.oneshot(req).await.unwrap().status(), StatusCode::UNAUTHORIZED);
         hub.job_tokens.lock().unwrap().clear();
         assert_eq!(call("POST", "/v1/notify", jt, json!({})).await, StatusCode::UNAUTHORIZED);
+        // Setup: an agent neither publishes nor closes, and an approval of an older request is refused.
+        let list = json!({ "fields": [{ "key": "k", "kind": "bool", "value": false, "locked": null }], "steps": [] });
+        assert_eq!(call("PUT", "/v1/setup", &agent, list.clone()).await, StatusCode::FORBIDDEN);
+        assert_eq!(call("PUT", "/v1/setup", &owner, list).await, StatusCode::OK);
+        assert_eq!(call("POST", "/v1/setup/ask", &agent, json!({ "changes": { "k": true } })).await, StatusCode::OK);
+        let old = json!({ "hash": "0".repeat(64), "result": "approved" });
+        assert_eq!(call("POST", "/v1/setup/close", &agent, old.clone()).await, StatusCode::FORBIDDEN);
+        assert_eq!(call("POST", "/v1/setup/close", &owner, old).await, StatusCode::CONFLICT);
     }
 
     /// A hub on a temporary folder and a caller that answers status and body.

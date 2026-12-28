@@ -12,6 +12,9 @@ pub const OTHER_WAYS: &str = if cfg!(target_os = "macos") {
 /// The window lists launchd jobs on macOS only.
 pub const SHOWN: &str = if cfg!(target_os = "macos") { " Lydra shows launchd and cron tasks read only." } else { "" };
 
+/// How an agent sets Lydra up for the user. `--help`, the MCP instructions and `agent_setup` say the same.
+pub const SET_UP: &str = "To set up Lydra (its app settings, sync groups and channels) or Retro for the user, call `setup show` first, ask the user about each choice that costs or shares something (whether Claude and ChatGPT each review their own sessions, with which model, calls in a daily review, folders, which accounts share a sync group, whether a group shares its saved environments), send ONE request with `setup ask`, tell the user to open Needs You in Lydra and approve it, and pass on the `steps`. Never edit Lydra's files. Never ask the user for a token or password.";
+
 /// Where "Install command line tool" links the CLI. Windows gets a copy.
 pub fn cli_path(home: &Path) -> PathBuf {
     if cfg!(windows) {
@@ -48,6 +51,7 @@ pub fn agent_setup(cli: &Path, app: &str) -> String {
          - Make every scheduled or repeating task a Lydra job whenever you can: the owner approves, edits and follows it in one place.{SHOWN}\n\
          - Use {OTHER_WAYS} only when a Lydra job cannot do the task, for example when it needs root or must run before login. Tell the owner why.\n\
          - When you change a task that runs that way, offer to move it into Lydra. Ask the owner before you unload the old one.\n\
+         - {SET_UP} The command is `lydra --app {app} setup ...`.\n\
          - Never read Lydra's token files.\n"
     )
 }

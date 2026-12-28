@@ -43,6 +43,8 @@ impl fmt::Display for ClientErr {
             ClientErr::Status(400, k) if k == "job-source-needs-job-token" => {
                 write!(f, "a job. source needs the job's own token: run this inside the job, or pick another --source")
             }
+            // A setup request is refused with a whole sentence.
+            ClientErr::Status(400 | 409, k) if k.ends_with('.') => write!(f, "{k}"),
             ClientErr::Status(c, k) => write!(f, "{c} {k}"),
             ClientErr::Net(k) => write!(f, "network error: {k}"),
             ClientErr::Invalid(m) => write!(f, "{m}"),
@@ -311,6 +313,12 @@ impl Client {
     }
     pub async fn delete_notes(&self, ids: &[String]) -> Result<Value, ClientErr> {
         self.post("/v1/history/delete", json!({ "ids": ids })).await
+    }
+    pub async fn setup_show(&self) -> Result<Value, ClientErr> {
+        self.get("/v1/setup").await
+    }
+    pub async fn setup_ask(&self, changes: &crate::setup_api::Changes, why: Option<&str>) -> Result<Value, ClientErr> {
+        self.post("/v1/setup/ask", json!({ "changes": changes, "why": why })).await
     }
     pub async fn job_add(&self, spec: &JobSpec) -> Result<Value, ClientErr> {
         spec.validate()?;

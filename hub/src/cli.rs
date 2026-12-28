@@ -11,6 +11,7 @@ const USAGE: &str = "usage: lydra [--host H | --app APP] [--by MODEL] <command>
   job add --name N (--every 30m | --at HH:MM [--at ...] [--weekdays 1,2,3]) [--cwd DIR] [--env K=V ...] [--timeout SECS] -- CMD [ARGS...]
   job edit N [--every 30m | --at HH:MM ...] [--weekdays 1,2,3] [--cwd DIR] [--env K=V ...] [--unset-env K ...] [--timeout SECS] [-- CMD [ARGS...]]
   job list | job run N | job stop N | job log N [--tail N] | job remove N
+  setup show | setup ask [--why TEXT] KEY=VALUE ...   (the owner approves the request in the Lydra window)
   status
   history [--after ID]
   host add NAME URL [--fingerprint FP]   (token from a prompt or stdin) | host list | host remove NAME
@@ -101,7 +102,7 @@ fn print(v: &Value) {
 
 const VALUE_FLAGS: &[&str] = &[
     "--host", "--app", "--by", "--source", "--open", "--details", "--level", "--after", "--tail", "--name", "--every", "--at",
-    "--weekdays", "--cwd", "--env", "--unset-env", "--timeout",
+    "--weekdays", "--cwd", "--env", "--unset-env", "--timeout", "--why",
 ];
 
 /// The flag words of `a`: its index of the first `--` that ends the options (None when there is
@@ -127,7 +128,7 @@ pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Past a `--`, the words belong to a command (`job add ... -- CMD`) or to TITLE, never to lydra.
     if scan(&args).1 {
-        println!("{USAGE}");
+        println!("{USAGE}\n\n{}", crate::setup::SET_UP);
         std::process::exit(0);
     }
     let code = match run(args) {
@@ -243,6 +244,7 @@ async fn dispatch(store: &Store, g: Global, cmd: &str, mut a: Vec<String>) -> Re
             }
         }
         "job" => job(api, a).await?,
+        "setup" => setup(api, a).await?,
         "host" => hosts_cmd(a).await?,
         "token" => {
             let w = if explicit { Some(who()?) } else { None };
@@ -297,6 +299,49 @@ async fn job(api: impl Fn() -> Result<client::Client, E>, mut a: Vec<String>) ->
         _ => return Err(E::Usage),
     }
     Ok(())
+}
+
+async fn setup(api: impl Fn() -> Result<client::Client, E>, mut a: Vec<String>) -> Result<(), E> {
+    if a.is_empty() {
+        return Err(E::Usage);
+    }
+    let sub = a.remove(0);
+    if sub == "show" && a.is_empty() {
+        print(&api()?.setup_show().await?);
+        return Ok(());
+    }
+    if sub != "ask" {
+        return Err(E::Usage);
+    }
+    let why = take(&mut a, "--why")?;
+    let pairs: Vec<(&str, &str)> = a.iter().map(|kv| kv.split_once('=').ok_or(E::Usage)).collect::<Result<_, _>>()?;
+    if pairs.is_empty() {
+        return Err(E::Usage);
+    }
+    let c = api()?;
+    let shown = c.setup_show().await?;
+    let mut changes = crate::setup_api::Changes::new();
+    for (key, text) in pairs {
+        let field = shown["fields"].as_array().into_iter().flatten().find(|f| f["key"] == key);
+        let value = setup_value(field.and_then(|f| f["kind"].as_str()), text)?;
+        if changes.insert(key.to_string(), value).is_some() {
+            return fail(format!("{key} is given twice"));
+        }
+    }
+    print(&c.setup_ask(&changes, why.as_deref()).await?);
+    eprintln!("The request waits until the owner approves it: open Needs You in the Lydra window.");
+    Ok(())
+}
+
+/// The text of one `KEY=VALUE` by the field's kind. What does not fit stays text, so the hub says what is allowed.
+fn setup_value(kind: Option<&str>, text: &str) -> Result<Value, E> {
+    Ok(match kind {
+        Some("bool") if text == "true" || text == "false" => Value::Bool(text == "true"),
+        Some("number") => text.parse::<i64>().map_or_else(|_| text.into(), Value::from),
+        Some("list") if text.starts_with('[') => serde_json::from_str(text).or_else(|_| fail("a list is JSON like [\"a\",\"b\"], or a,b"))?,
+        Some("list") => text.split(',').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().into(),
+        _ => text.into(),
+    })
 }
 
 /// The job from `job add` args. `JobSpec::validate` and the server check every value.

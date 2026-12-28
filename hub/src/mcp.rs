@@ -106,6 +106,17 @@ struct LogP {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct SetupP {
+    /// New values by setting key, as setup_show lists them.
+    changes: BTreeMap<String, Value>,
+    /// Why, for the owner. At most 300 characters on one line.
+    why: Option<String>,
+    host: Option<String>,
+    /// The model you run as, like `Opus 5.5`. The owner sees it as a claim.
+    by: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct HistoryP {
     /// Default 20, at most 200.
     limit: Option<usize>,
@@ -204,6 +215,18 @@ impl Lydra {
         reply(c.job_log(&p.name, p.tail).await)
     }
 
+    #[tool(description = "List the Lydra settings you may ask to change, with their current values, the steps only the owner can do, and any waiting request.")]
+    async fn setup_show(&self, Parameters(p): Parameters<HostP>, rc: RequestContext<RoleServer>) -> CallToolResult {
+        let c = match self.client(&p.host, p.by.clone(), &rc) { Ok(c) => c, Err(r) => return r };
+        reply(c.setup_show().await)
+    }
+
+    #[tool(description = "Ask the owner to change Lydra settings, all in one request. Nothing changes until the owner approves it in the Lydra window.")]
+    async fn setup_ask(&self, Parameters(p): Parameters<SetupP>, rc: RequestContext<RoleServer>) -> CallToolResult {
+        let c = match self.client(&p.host, p.by.clone(), &rc) { Ok(c) => c, Err(r) => return r };
+        reply(c.setup_ask(&p.changes, p.why.as_deref()).await)
+    }
+
     #[tool(description = "Read the most recent notifications.")]
     async fn history_recent(&self, Parameters(p): Parameters<HistoryP>, rc: RequestContext<RoleServer>) -> CallToolResult {
         let c = match self.client(&p.host, p.by.clone(), &rc) { Ok(c) => c, Err(r) => return r };
@@ -221,7 +244,7 @@ impl rmcp::ServerHandler for Lydra {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("lydra", crate::VERSION))
             .with_instructions(
-                format!("Lydra hub: send notifications and add or change background jobs. Every notification passes `details`: what happened, the cause if you know it, and the next step for the owner; keep `message` to one line, and pass `level` (error when something failed, success when a task finished). A job script you write calls `lydra notify --details` on a failure it understands, with the reason in plain words; lydrad itself adds the command and the end of the output to every failed run. Jobs you add, and changes to approved jobs, wait until the owner approves them. Pass `by` with the model you run as. Make every scheduled or repeating task a Lydra job whenever you can, so the owner approves and follows it in one place.{SHOWN} Use {OTHER_WAYS} only when a job cannot do the task (it needs root or must run before login), and tell the owner why. When you change such a task, offer to move it here, and ask before you unload the old one."),
+                format!("Lydra hub: send notifications and add or change background jobs. Every notification passes `details`: what happened, the cause if you know it, and the next step for the owner; keep `message` to one line, and pass `level` (error when something failed, success when a task finished). A job script you write calls `lydra notify --details` on a failure it understands, with the reason in plain words; lydrad itself adds the command and the end of the output to every failed run. Jobs you add, and changes to approved jobs, wait until the owner approves them. Pass `by` with the model you run as. Make every scheduled or repeating task a Lydra job whenever you can, so the owner approves and follows it in one place.{SHOWN} Use {OTHER_WAYS} only when a job cannot do the task (it needs root or must run before login), and tell the owner why. When you change such a task, offer to move it here, and ask before you unload the old one. {}", crate::setup::SET_UP),
             )
     }
 }

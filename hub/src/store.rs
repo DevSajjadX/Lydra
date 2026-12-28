@@ -88,6 +88,14 @@ impl Store {
     pub fn relay(&self) -> PathBuf {
         self.at("relay.json")
     }
+    /// The settings the app published and the last answered setup request.
+    pub fn setup(&self) -> PathBuf {
+        self.at("setup.json")
+    }
+    /// The one setup request that waits.
+    pub fn setup_ask(&self) -> PathBuf {
+        self.at("setup-ask.json")
+    }
     pub fn secrets(&self) -> PathBuf {
         self.at("secrets.json")
     }

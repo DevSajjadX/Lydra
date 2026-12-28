@@ -114,7 +114,7 @@ fn hash_of(b: &[u8]) -> String {
 }
 
 /// Control, format (bidi overrides, zero-width space) and line break characters: unseen on screen.
-fn is_hidden(c: char) -> bool {
+pub(crate) fn is_hidden(c: char) -> bool {
     use GeneralCategory::{Control, Format, LineSeparator, ParagraphSeparator};
     matches!(get_general_category(c), Control | Format | LineSeparator | ParagraphSeparator)
 }
