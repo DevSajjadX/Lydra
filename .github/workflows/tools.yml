@@ -1,0 +1,121 @@
+name: Release a tool
+
+# Publishes one built-in tool, apart from Lydra's own releases. Lydra reads tools.json from the `tools` release.
+# That release is a prerelease for good: the app updater reads releases/latest/download/latest.json, so `tools`
+# must never become the latest one.
+on:
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: The tool to publish
+        type: choice
+        options: [lydra-band]
+        required: true
+      ref:
+        description: The commit on main to build
+        default: main
+        required: true
+      min_lydra:
+        description: The oldest Lydra version that can use it
+        default: 0.8.0
+        required: true
+
+permissions:
+  contents: write
+
+# Two runs at once would each write tools.json without the other's entry.
+concurrency:
+  group: tools-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TOOL: ${{ inputs.tool }}
+      REF: ${{ inputs.ref }}
+      MIN_LYDRA: ${{ inputs.min_lydra }}
+    steps:
+      # The signer and the scripts come from main. Only the package comes from REF.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 'lts/*'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the package
+        run: |
+          SHA=$(git rev-parse --verify --end-of-options "$REF^{commit}")
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "$REF is not on main" >&2; exit 1; }
+          VER=$(git show "$SHA:tools/$TOOL/.claude-plugin/plugin.json" | jq -r .version)
+          SHOWN=$(git show "$SHA:tools/$TOOL/hooks/version.ts" | sed -n "s/.*VERSION = '\([^']*\)'.*/\1/p")
+          [ "$VER" = "$SHOWN" ] || { echo "plugin.json says $VER, hooks/version.ts says $SHOWN" >&2; exit 1; }
+          mkdir out
+          git show "$SHA:LICENSE" > LICENSE
+          git archive --format=tar.gz --prefix="$TOOL/" --add-file=LICENSE -o "out/$TOOL-$VER.tar.gz" \
+            "$SHA:tools/$TOOL" .claude-plugin hooks types
+          tar -tzf "out/$TOOL-$VER.tar.gz"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+
+      - name: Sign it
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri signer sign --app-version "$VER" "out/$TOOL-$VER.tar.gz" > /dev/null
+
+      - name: Write the next tools.json
+        run: |
+          if ! gh api "repos/$GH_REPO/releases/tags/tools" > release.json 2> err; then
+            # Only "not found" means a first release. Any other error would drop the other tool's entry.
+            grep -q 'HTTP 404' err || { cat err >&2; exit 1; }
+            gh release create tools --prerelease --latest=false --target main --title "Lydra's built-in tools" \
+              --notes "Lydra installs and updates its built-in tools from here. To install Lydra, use the latest release."
+            echo '{"assets": []}' > release.json
+          fi
+          NAMES=$(jq -r '.assets[].name' release.json)
+          CURRENT=
+          if grep -qx 'tools.json' <<< "$NAMES"; then
+            gh release download tools --pattern tools.json --output current.json
+            CURRENT=current.json
+          elif grep -qE '\.tar\.gz$' <<< "$NAMES"; then
+            # An empty list here would drop the other tool and allow an older version.
+            echo "The release has packages but no tools.json. Upload the one from the last run's tools-list" >&2
+            echo "artifact. If no run ever finished, delete the packages." >&2
+            exit 1
+          fi
+          node scripts/tools-list.mjs "$CURRENT" out/tools.json "$TOOL" "$VER" "$MIN_LYDRA" \
+            "https://github.com/$GH_REPO/releases/download/tools/$TOOL-$VER.tar.gz" "out/$TOOL-$VER.tar.gz.sig"
+
+      # --clobber deletes the old asset before it uploads, so a failed upload loses the list. This is the copy.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tools-list
+          path: |
+            current.json
+            out/tools.json
+
+      # tools.json goes last: until then, no Lydra sees the new version.
+      - name: Publish
+        run: |
+          gh release upload tools "out/$TOOL-$VER.tar.gz" --clobber
+          for TRY in 1 2 3; do
+            gh release upload tools out/tools.json --clobber && break
+            [ "$TRY" -lt 3 ] || exit 1
+            sleep 10
+          done
+          echo "Published $TOOL $VER from $SHA" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The app's own release is still the latest
+        if: always()
+        run: |
+          LATEST=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          echo "latest: $LATEST"
+          [ "$LATEST" != tools ]
