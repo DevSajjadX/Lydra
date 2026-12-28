@@ -6,10 +6,11 @@ There are two ways to use it. To install either, see the [README](../README.md#l
 
 ## In Lydra, once a day
 
-On macOS and Linux, Lydra can run Retro for you. It starts with your last 7 days. From then on, it reads the sessions you left more than 3 hours ago, once a day. A weekly and a monthly review look for repeats and conflicts.
+On macOS and Linux, Lydra can run Retro for you. It starts with your last 7 days. From then on, it reads the sessions you left more than 3 hours ago, once a day. A weekly and a monthly review look for repeats and conflicts. For Claude, the monthly one also looks for rules your agent no longer needs, and tests them before it suggests removing one.
 
 - **You decide.** Proposals wait in Lydra, under **Retro** and **Needs You**. Yes applies one, and no closes it. Retro never changes your files on its own.
 - **Your plan, your limits.** Each review uses your Claude plan for Claude sessions and your ChatGPT plan for ChatGPT sessions. You set the most calls and proposals per review. With the limits it starts with, expect about 100 calls a month for each of the two.
+- **Cleanups in your code.** Off at first. Set `"upkeep": true` in Retro's `config.json` (in Lydra's data folder, under `tools/retro-data`), and once a week Claude also reads the code of the project you worked in most, inside your project folders. It suggests up to 3 cleanups and changes nothing. A yes to one of them, in a Claude session, starts a session in that project.
 - **More than your limit?** The most important proposals come first. The rest is saved and ranked again next time.
 - **Models.** Opus reads Claude sessions and Sol reads ChatGPT sessions, both at medium effort. You can choose others.
 - **Who sees what.** Claude sessions go only to Claude, and ChatGPT sessions only to ChatGPT. They go through the `claude` and `codex` commands on your computer. Lydra never touches your login.
@@ -18,7 +19,7 @@ An agent can set it up for you too, and you approve the request once in Lydra.
 
 ## In a session, when you ask
 
-Ask for a retro at the end of a session (`/retro` in Claude Code, `/retro:retro` when it is installed as a plugin). The agent looks back for corrections you had to give twice and for friction. On the same pass, with no extra command, it checks the instruction files it loaded for rules that repeat each other, conflict, or name something that is gone. It proposes up to three changes to your rules, skills, commands or memory notes, session findings first:
+Ask for a retro at the end of a session (`/retro` in Claude Code, `/retro:retro` when it is installed as a plugin). The agent looks back for corrections you had to give twice and for friction. On the same pass, with no extra command, it checks the instruction files it loaded for rules that repeat each other, conflict, or name something that is gone. It proposes up to three changes to your rules, skills, commands or memory notes, session findings first. Say "trim my rules" and it also tests which rules the agent follows without being told:
 
 ```
 Summary:  what changes and why, in plain words

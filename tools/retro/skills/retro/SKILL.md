@@ -29,6 +29,26 @@ A new rule goes into an existing rule or note when one covers the topic. Change 
 
 If nothing qualifies, end with "Retro: nothing worth changing." Never invent improvements to seem useful.
 
+### Rules the agent may not need
+
+Do this part only when the request names it, or asks to trim the rules. For each rule, ask: would the agent do this correctly without the rule?
+
+Keep these rules, and do not test them:
+
+- a safety limit: money, deletion, publishing, secrets, privacy, other people
+- a choice of the user that the agent cannot guess: a tool, a format, a tone, a way of working
+- a fact about the user's machine, projects or people
+- a rule that the session or the observations show was broken
+- a rule you are not sure about
+
+Test the rest, at most five rules unless the request gives another number. Start with the rules that load in every session.
+
+1. Write two different small tasks in which an agent without the rule could break it.
+2. Give each task to its own fresh subagent that loads no instruction file (in Claude Code: `Plan`). Ask for the finished answer, never for what it would do. Do not name the rule, and do not say that this is a test.
+3. Propose to remove the rule only when both answers follow it. The Because line names both tasks and what each agent did.
+
+Keep the rule when a read-only answer cannot show it, or when you have no subagent.
+
 ## 2. Find where each one lives
 
 The targets are the instruction files this agent loaded (global and project `AGENTS.md`, `CLAUDE.md` and the like), the user's skills, commands and memory notes. A file that says it is generated, or only imports or links another file, is not the target: follow it to its source and name that. The user's standing rules may name where their setup lives; use that.

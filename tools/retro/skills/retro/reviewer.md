@@ -10,6 +10,7 @@ For each proposal, check it against the session evidence or the rule text you ar
 - rests on a one-off that will not recur
 - conflicts with another rule that the proposal does not also change
 - removes a rule as out of date, when one check does not prove the named file, command or tool is gone
+- removes a rule because the agent follows it anyway, when the rule is one that the skill's "Rules the agent may not need" part keeps, or when the Because line does not name two tests and what each agent did. Judge the tests too: a task that names the rule, hints at it or cannot break it proves nothing.
 - removes a fact that this run cannot check. Turn it into a question to the user, never a removal.
 
 Change a proposal that adds a rule where an existing rule, skill text or memory note covers the topic: it becomes a change to that one, or a merge into one copy. It never adds a second copy. The load check applies to every proposal, not only merges: send back a proposal whose target does not load in every place the rule applies, and name the right target. Keep the copy that loads wherever the rule applies. Remove the other copy in the same proposal. For a merge, confirm that both rules are in the named files and that the merged text keeps every requirement of both.
