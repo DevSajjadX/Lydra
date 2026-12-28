@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { trayIcons } from "../api";
+import choices from "../choices.json";
 import type { TrayIcon, TrayPictures } from "../types";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import Menu from "./Menu";
 
 const CHOICES: ReadonlyArray<readonly [TrayIcon, string, string]> = [
-  ["dragons", "Two dragons", "Tall dragon: 5-hour limit. Short dragon: weekly limits."],
-  ["tile", "App tile", "Fills up with your highest limit."],
-  ["border", "Border", "Closes as your highest limit fills up."],
+  ["dragons", choices.trayIcons.dragons, "Tall dragon: 5-hour limit. Short dragon: weekly limits."],
+  ["tile", choices.trayIcons.tile, "Fills up with your highest limit."],
+  ["border", choices.trayIcons.border, "Closes as your highest limit fills up."],
 ];
 
 /** One look in its states: calm, warning, nearly full, sync failed. */

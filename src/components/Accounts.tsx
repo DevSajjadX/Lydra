@@ -1,4 +1,5 @@
 // The Accounts list: a grid of sync groups and account rows with one Tab stop, its toolbar menu and the sync line.
+import choices from "../choices.json";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { attentionFor } from "../attention";
 import { firstGrapheme, fmtSpan, groupKey, OLD_READING_MS, shownName, textOn, updatedText } from "../format";
@@ -207,7 +208,7 @@ export function AccountList({ p, selected, opening, removing = {}, openErrors, o
             ) : (
               !sec.flat && (
                 <div role="row" className="group-line" data-slide="not-synced">
-                  <div role="gridcell"><h2 className="group-h" id={`${uid}-${i}`}>Not synced</h2></div>
+                  <div role="gridcell"><h2 className="group-h" id={`${uid}-${i}`}>{choices.words.notSynced}</h2></div>
                 </div>
               )
             )}

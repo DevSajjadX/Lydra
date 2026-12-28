@@ -1,5 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { useEffect, useState, type ReactNode } from "react";
+import choices from "../choices.json";
 import type { UpdatePhase } from "../update";
 import type { LogTimeFormat, Settings as S, SettingsPatch } from "../types";
 import { ChevronRightIcon } from "./icons";
@@ -42,21 +43,11 @@ interface Props {
   untell: (gone: (f: Failure) => boolean) => void;
 }
 
-const LOG_TIMES: ReadonlyArray<readonly [LogTimeFormat, string]> = [
-  ["day", "20 Dec 10:15:04"],
-  ["iso", "2026-12-20 10:15:04"],
-  ["time", "10:15:04"],
-];
+const WORDS = choices.words;
+const LABELS = choices.settings;
+const LOG_TIMES = Object.entries(choices.logTimes) as [LogTimeFormat, string][];
 
-const INTERVALS: ReadonlyArray<readonly [number, string]> = [
-  [30, "30 seconds"],
-  [60, "1 minute"],
-  [120, "2 minutes"],
-  [300, "5 minutes"],
-  [600, "10 minutes"],
-  [1800, "30 minutes"],
-  [3600, "1 hour"],
-];
+const INTERVALS: ReadonlyArray<readonly [number, string]> = Object.entries(choices.syncSeconds).map(([n, label]) => [Number(n), label]);
 
 /** The newest save of each setting, also across a page that was left and opened again. */
 const seqs: Partial<Record<keyof SettingsPatch, number>> = {};
@@ -110,8 +101,8 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
   };
 
   const names: Record<keyof SettingsPatch, string> = {
-    showInDock: "Show in Dock", openAtLogin: "Open at login", trayIcon: os === "macos" ? "Menu bar icon" : "Tray icon",
-    syncIntervalSecs: "Sync every", autoUpdate: "Install updates automatically", logTimeFormat: "Log times",
+    showInDock: LABELS.showInDock.label, openAtLogin: LABELS.openAtLogin.label, trayIcon: os === "macos" ? LABELS.trayIcon.mac : LABELS.trayIcon.other,
+    syncIntervalSecs: LABELS.syncInterval.label, autoUpdate: LABELS.autoUpdate.label, logTimeFormat: LABELS.logTimeFormat.label,
   };
   const save = (key: keyof SettingsPatch, patch: SettingsPatch) => {
     const n = (seqs[key] = (seqs[key] ?? 0) + 1);
@@ -146,7 +137,7 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
   );
 
   const known = INTERVALS.some(([n]) => n === s.syncIntervalSecs);
-  const options = known ? INTERVALS : [...INTERVALS, [s.syncIntervalSecs, `${s.syncIntervalSecs} seconds`] as const];
+  const options = known ? INTERVALS : [...INTERVALS, [s.syncIntervalSecs, WORDS.seconds.replace("{n}", String(s.syncIntervalSecs))] as const];
   const found = updater.phase !== null && !!updater.version;
   const downloading = updater.phase === "downloading";
   const ready = updater.phase === "ready";
@@ -157,18 +148,18 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
   return (
     <div className="settings">
       <Group title="General">
-        {os === "macos" && toggle("dock", "Show in Dock", "Off keeps Lydra in the menu bar only.", "showInDock")}
+        {os === "macos" && toggle("dock", LABELS.showInDock.label, LABELS.showInDock.help, "showInDock")}
         {toggle(
           "login",
-          "Open at login",
-          loginAvailable ? `Lydra starts hidden in the ${os === "macos" ? "menu bar" : "tray"}.` :"Works in the installed app, not in a development build.",
+          LABELS.openAtLogin.label,
+          loginAvailable ? LABELS.openAtLogin.help.replace("{place}", os === "macos" ? "menu bar" : "tray") : LABELS.openAtLogin.unavailable,
           "openAtLogin",
           !loginAvailable,
         )}
         <div className="row">
           <div className="text">
-            <label htmlFor="log-times">Log times</label>
-            <span className="hint">In this computer's time zone.</span>
+            <label htmlFor="log-times">{LABELS.logTimeFormat.label}</label>
+            <span className="hint">{LABELS.logTimeFormat.help}</span>
           </div>
           <select id="log-times" value={s.logTimeFormat} onChange={(e) => save("logTimeFormat", { logTimeFormat: e.target.value as LogTimeFormat })}>
             {LOG_TIMES.map(([v, label]) => (
@@ -179,13 +170,13 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
         </div>
       </Group>
       <Group title={os === "macos" ? "Menu bar and sync" : "Tray and sync"}>
-        <TrayIconPicker label={os === "macos" ? "Menu bar icon" : "Tray icon"} value={s.trayIcon} onPick={(v) => save("trayIcon", { trayIcon: v })} />
+        <TrayIconPicker label={os === "macos" ? LABELS.trayIcon.mac : LABELS.trayIcon.other} value={s.trayIcon} onPick={(v) => save("trayIcon", { trayIcon: v })} />
         {failed("trayIcon")}
         <div className="row">
           <div className="text">
-            <label htmlFor="interval">Sync every</label>
+            <label htmlFor="interval">{LABELS.syncInterval.label}</label>
             {!syncEnabled ? (
-              <span className="hint">Sync is off on this system.</span>
+              <span className="hint">{WORDS.syncOff}</span>
             ) : (
               !syncActive && <span className="hint">Put 2 accounts in a group to sync.</span>
             )}
@@ -221,7 +212,7 @@ export default function Settings({ settings, os, syncEnabled, syncActive, loginA
           {updater.phase === null && checkResult === "error" && <p className="result bad" role="alert">Couldn't check for updates. Check your connection, then try again.</p>}
           {updater.failed && <p className="result bad" role={updater.failed.quiet ? undefined : "alert"}>{updater.failed.text}</p>}
         </div>
-        {toggle("updates", "Install updates automatically", "Updates download in the background.", "autoUpdate")}
+        {toggle("updates", LABELS.autoUpdate.label, LABELS.autoUpdate.help, "autoUpdate")}
       </Group>
       <section className="settings-group" aria-label="Agents and command line">
         <div className="box">

@@ -43,8 +43,11 @@ export function cmdText(cmd: string[], plain = PLAIN_ARG): string {
     .join(" ");
 }
 
+/** The half-space of Persian: a joiner between two letters of the script is spelling, not a hidden character. */
+const HALF_SPACE = /(\p{Script=Arabic}\p{M}*)\u200c(?=\p{Script=Arabic})/gu;
+
 /** What an agent reported, as it is unless characters would hide or reorder it. */
-export const claimText = (v: string) => (v.search(UNSEEN) < 0 ? v : cmdText([v]));
+export const claimText = (v: string) => (v.replace(HALF_SPACE, "$1").search(UNSEEN) < 0 ? v : cmdText([v]));
 
 /** The two overrides that disguise a name ("Invoice exe.jpg"), as text. Other marks stay: Persian needs them. */
 export const showOverrides = (v: string) => v.replace(/[\u202d\u202e]/g, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);

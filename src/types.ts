@@ -338,3 +338,206 @@ export interface HubConfig {
   remote: { enabled: boolean; port: number };
   tz: string | null;
 }
+
+// ---- Setup through an agent ----
+export type SetupValue = boolean | number | string | string[];
+export interface SetupField {
+  key: string;
+  group: string;
+  label: string;
+  kind: "bool" | "number" | "choice" | "time" | "list" | "text";
+  min?: number;
+  max?: number;
+  options?: { id: string; name: string }[];
+  /** What an empty `text` is called. */
+  none?: string;
+  /** The account a sync group field is about, as the window names it. */
+  who?: string;
+  value: SetupValue;
+  help?: string | null;
+  locked: string | null;
+}
+/** The one request that waits. `why` is the agent's own text. */
+export interface SetupAsk {
+  changes: Record<string, SetupValue>;
+  why: string | null;
+  hash: string;
+  created: string;
+  addedBy: Origin;
+}
+export interface SetupView {
+  at: string | null;
+  fields: SetupField[];
+  steps: string[];
+  waiting: SetupAsk | null;
+  last: { result: "approved" | "dismissed"; at: string; changes: Record<string, SetupValue> } | null;
+}
+
+// ---- Retro (the `review` command, from `retro.py --view`) ----
+export type ReviewMode = "daily" | "weekly" | "monthly";
+export type ReviewLevel = "high" | "medium" | "low";
+export type Reviewer = "claude" | "chatgpt";
+export type ReviewEffort = "low" | "medium" | "high";
+/** `model` is an alias or a slug; ChatGPT's `sol` means the newest Sol. */
+export interface ReviewPick { model: string; effort: ReviewEffort }
+/** One brand: whether its sessions are reviewed, and by which model. */
+export interface ReviewBrand extends ReviewPick { on: boolean }
+export interface ReviewModelList {
+  found: boolean;
+  signedIn: boolean | null;
+  models: { id: string; name: string; efforts: ReviewEffort[] }[];
+}
+export interface ReviewModels {
+  claude: ReviewModelList;
+  chatgpt: ReviewModelList & { sol: string | null };
+}
+
+export interface ReviewBox {
+  id: string;
+  /** The brand of the sessions it came from. */
+  by: Reviewer;
+  level: ReviewLevel;
+  mode: ReviewMode | "notes" | "";
+  /** "YYYY-MM-DD"; a saved one "YYYY-MM". */
+  date: string;
+  summary: string | null;
+  change: { kind: "text" | "old" | "new" | "quote"; text: string }[];
+  where: string[];
+  why: string[];
+  edits: string[];
+  files: string[];
+  cannotApply: string | null;
+  apply: { state: "applying" | "failed"; error: string | null; at: string } | null;
+}
+
+export interface ReviewAnswered extends ReviewBox {
+  outcome: "applied" | "dropped" | "undone";
+  /** "YYYY-MM-DD". */
+  at: string;
+  words: string;
+  diff: string | null;
+  /** Null only when Undo works now. */
+  cannotUndo: string | null;
+}
+
+export interface ReviewRun {
+  id: string;
+  mode: ReviewMode;
+  startedAt: string;
+  endedAt: string;
+  result: "done" | "proposals" | "calls" | "failed" | "skipped" | "stopped";
+  error: string | null;
+  calls: number;
+  maxCalls: number;
+  proposals: number;
+  maxProposals: number;
+  saved: number;
+  sessionsRead: number;
+  sessionsWaiting: number;
+  log: string[];
+  by: Reviewer;
+  model: string | null;
+}
+
+export interface ReviewLimits {
+  dailyCalls: number;
+  dailyProposals: number;
+  weeklyProposals: number;
+  notesProposals: number;
+  rulesProposals: number;
+}
+export interface ReviewFolders {
+  workRoots: string[];
+  skillRoots: string[];
+  ruleFiles: string[];
+  excludeRoots: string[];
+}
+export interface ReviewConfig {
+  limits: ReviewLimits;
+  /** The lowest and highest of each limit, as the script takes them. */
+  ranges: Record<keyof ReviewLimits, [number, number]>;
+  folders: ReviewFolders;
+  notices: boolean;
+  claude: ReviewBrand;
+  chatgpt: ReviewBrand;
+}
+export interface ReviewPatch {
+  claude?: Partial<ReviewBrand>;
+  chatgpt?: Partial<ReviewBrand>;
+  limits?: Partial<ReviewLimits>;
+  folders?: Partial<ReviewFolders>;
+  notices?: boolean;
+}
+
+/** `--view`: what one brand holds. */
+export interface ReviewBrandData {
+  /** Its files cannot be read: the lists are empty, which does not mean that nothing waits. */
+  unreadable?: boolean;
+  proposals: ReviewBox[];
+  saved: ReviewBox[];
+  answered: ReviewAnswered[];
+  runs: ReviewRun[];
+  reviewed: number;
+}
+export interface ReviewScript {
+  claude: ReviewBrandData;
+  chatgpt: ReviewBrandData;
+  running: { mode: ReviewMode; startedAt: string; by: Reviewer } | null;
+  /** Null while the settings file cannot be read; `problem` says why. */
+  config: ReviewConfig | null;
+  problem?: string | null;
+}
+
+/** An item of the merged lists. An id is unique within its brand only. */
+export type Keyed<T> = T & { key: string };
+
+/** Both brands in one list each (useReview.ts). */
+export interface ReviewData {
+  /** One brand's lists are missing here. */
+  unreadable?: boolean;
+  /** The settings file is broken: `config` holds the defaults, and no review runs. */
+  noSettings?: boolean;
+  proposals: Keyed<ReviewBox>[];
+  saved: Keyed<ReviewBox>[];
+  answered: Keyed<ReviewAnswered>[];
+  runs: Keyed<ReviewRun>[];
+  running: ReviewScript["running"];
+  config: ReviewConfig;
+}
+
+export interface ReviewPreview {
+  sessions: { title: string; project: string; date: string; parts: number }[];
+  skipped: { title: string; reason: string }[];
+  calls: number;
+  maxCalls: number;
+  waitingAfter: number;
+  ruleFiles: number;
+  saved: number;
+  modesDue: ReviewMode[];
+}
+/** Null for a brand that is off. */
+export type ReviewPreviews = Record<Reviewer, ReviewPreview | { error: string } | null>;
+
+export interface ReviewView {
+  state: "unsupported" | "missing" | "needsHub" | "needsClaude" | "new" | "older" | "on" | "disabled";
+  problem: string | null;
+  version: string | null;
+  /** "HH:MM". */
+  time: string | null;
+  nextRunAt: string | null;
+  /** `problem`: why a brand that is on cannot review. Null when nothing was looked up. */
+  brands: Record<Reviewer, { signedIn: boolean | null; problem: string | null }> | null;
+  older: { folder: string; proposals: number; saved: number; answers: number; reviewed: number; chatgpt: boolean } | null;
+  data: ReviewData | null;
+}
+/** The view as the backend sends it, before the merge. */
+export type ReviewSent = Omit<ReviewView, "data"> & { data: ReviewScript | null };
+
+export type ReviewOp =
+  | { op: "view" | "preview" | "models" | "stop" | "disable" | "takeOver" }
+  | { op: "set"; patch: ReviewPatch }
+  | { op: "note"; id: string; by: Reviewer; words: string }
+  | { op: "drop" | "undo" | "apply"; id: string; by: Reviewer }
+  | { op: "run"; mode: ReviewMode }
+  | { op: "schedule"; time: string }
+  | { op: "enable"; patch?: ReviewPatch; time?: string };

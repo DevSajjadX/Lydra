@@ -5,12 +5,12 @@ import { MAC } from "../system";
 import Menu from "./Menu";
 import { useRoving } from "./useRoving";
 import {
-  AccountsIcon, BellIcon, ChannelsIcon, ChevronDownIcon, CircleXIcon, GearIcon, JobsIcon, MachinesIcon, NeedsYouIcon, SessionsIcon,
+  AccountsIcon, BellIcon, ChannelsIcon, ChevronDownIcon, CircleXIcon, GearIcon, JobsIcon, MachinesIcon, NeedsYouIcon, ReviewIcon, SessionsIcon,
 } from "./icons";
 
-export type Place = "accounts" | "needs" | "notifications" | "jobs" | "sessions" | "channels" | "machines" | "settings";
+export type Place = "accounts" | "needs" | "notifications" | "jobs" | "sessions" | "channels" | "machines" | "review" | "settings";
 
-/** In sidebar order, which is also Command (Ctrl) 1 to 7. Settings sits apart at the bottom. */
+/** In sidebar order, which is also Command (Ctrl) 1 to 8. Settings sits apart at the bottom. */
 const ALL: [Exclude<Place, "settings">, string, () => ReactNode][] = [
   ["accounts", "Accounts", AccountsIcon],
   ["needs", "Needs You", NeedsYouIcon],
@@ -19,9 +19,10 @@ const ALL: [Exclude<Place, "settings">, string, () => ReactNode][] = [
   ["sessions", "Sessions", SessionsIcon],
   ["channels", "Channels", ChannelsIcon],
   ["machines", "Machines", MachinesIcon],
+  ["review", "Retro", ReviewIcon],
 ];
-// Lydra finds live Claude Code sessions on macOS only.
-export const PLACES = MAC ? ALL : ALL.filter(([id]) => id !== "sessions");
+// Lydra finds live Claude Code sessions, and runs Retro, on macOS only.
+export const PLACES = MAC ? ALL : ALL.filter(([id]) => id !== "sessions" && id !== "review");
 export const placeLabel = (p: Place) => PLACES.find(([id]) => id === p)?.[1] ?? "Settings";
 
 export interface Marks {
@@ -32,6 +33,8 @@ export interface Marks {
   unread: number;
   /** An unread failed run or error notice. */
   unreadError: boolean;
+  /** Proposals waiting in Retro. */
+  review: number;
 }
 
 export type Layout = "wide" | "mid" | "narrow";
@@ -49,6 +52,7 @@ export function useLayout(): Layout {
 
 /** The count, the number or the dot beside a place. */
 function Mark({ place, marks }: { place: Place; marks: Marks }) {
+  if (place === "review") return marks.review > 0 && <span className="unread"><span className="sr-only">, </span>{badgeText(marks.review)}<span className="sr-only"> waiting</span></span>;
   if (place === "needs") return marks.needs > 0 && <><span className="sr-only">, </span><span className="count">{badgeText(marks.needs)}</span></>;
   if (place === "notifications")
     return marks.unread > 0 && (

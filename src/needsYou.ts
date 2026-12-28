@@ -1,11 +1,16 @@
 // What needs the owner now, computed from live state and never from unread notifications.
-import { lastRunText, hostKey, hostLabel, newerApi } from "./hub";
+import { BRANDS, brandsOn, troubles, WHO } from "./components/reviewText";
+import { setupTitle } from "./components/setupText";
+import { claimText, lastRunText, hostKey, hostLabel, newerApi } from "./hub";
 import { shownName } from "./format";
 import { errorText } from "./components/ChannelParts";
-import type { ChannelResult, ChannelSummary, HubJob, MachinesView, StatusPayload } from "./types";
+import type { ChannelResult, ChannelSummary, HubJob, MachinesView, ReviewView, SetupView, StatusPayload } from "./types";
 
-export type ItemPlace = "accounts" | "jobs" | "channels" | "machines";
-export type ItemType = "hub" | "approval" | "change" | "job" | "channel" | "machine" | "signin" | "sync" | "file" | "task";
+export type ItemPlace = "accounts" | "jobs" | "channels" | "machines" | "review" | "settings";
+
+/** Where the settings of a setup request's one group live; Settings for the app's own and for several groups. */
+const SETUP_PLACE: Record<string, ItemPlace> = { "Retro": "review", Sync: "accounts", Channels: "channels" };
+export type ItemType = "hub" | "approval" | "change" | "job" | "channel" | "machine" | "signin" | "sync" | "file" | "task" | "review" | "setup";
 
 export interface NeedsItem {
   /** `type/hostKey/name`: stable across polls. */
@@ -15,6 +20,8 @@ export interface NeedsItem {
   text: string;
   /** The details' title: the problem, without what the details say under it. */
   head: string;
+  /** What the details say, where the item knows it better than its type does. */
+  body?: string;
   /** The machine when it is not this Mac, the machine's own name, or an account ID. */
   host: string | null;
   name: string;
@@ -38,9 +45,11 @@ export function needsYou(s: {
   view: MachinesView | null;
   jobs: Record<string, HubJob[]>;
   channels: Record<string, ChannelSummary[]>;
+  review?: ReviewView | null;
+  setup?: SetupView | null;
   now?: Date;
 }): NeedsItem[] {
-  const { status, view, jobs, channels, now } = s;
+  const { status, view, jobs, channels, review, setup, now } = s;
   const out: NeedsItem[] = [];
   const add = (type: ItemType, place: ItemPlace, host: string | null, name: string, text: string, head = text) =>
     out.push({ id: `${type}/${hostKey(host)}/${name}`, type, place, host, name, text, head });
@@ -57,10 +66,40 @@ export function needsYou(s: {
   for (const { host, j } of allJobs)
     if (j.job.state === "pending") add("approval", "jobs", host, j.job.name, `${j.job.name} wants to run${on(host)}`);
 
+  const ask = local && readable(local.state) ? setup?.waiting : null;
+  if (ask) {
+    const who = ask.addedBy && ask.addedBy.app !== "owner" ? claimText(ask.addedBy.appName) : "An agent";
+    const title = setupTitle(ask, setup!.fields);
+    add("setup", SETUP_PLACE[title] ?? "settings", null, "setup", `${who} asks to set up ${title}`);
+  }
+
   for (const { host, j } of newestFirst(allJobs.filter((x) => x.j.change), (x) => x.j.change!.created))
     add("change", "jobs", host, j.job.name, `${j.job.name}: ${j.change!.addedBy?.appName ?? "An agent"} asks to change it${on(host)}`, `Change to ${j.job.name}`);
 
-  const failed = allJobs.filter((x) => x.j.job.state === "enabled" && lastRunText(x.j, now)?.failed);
+  // One item for each brand of Retro with a problem. They also stand for its failed hub job.
+  let reviewFailed = false;
+  if (review?.state === "on") {
+    const stuck = troubles(review);
+    const both = !!review.data && brandsOn(review.data.config).length > 1;
+    for (const by of BRANDS) {
+      const { name, command } = WHO[by];
+      const t = stuck.find((x) => x.by === by);
+      const lastFailed = (review.data?.config[by].on ?? by === "claude") && review.data?.runs.find((r) => r.by === by)?.result === "failed";
+      if (!t && !lastFailed) continue;
+      reviewFailed = true;
+      if (t?.signedOut) {
+        add("review", "review", null, by, `Retro: ${name} is signed out`);
+        out[out.length - 1].body = `The ${command} command on this Mac is signed out. ${WHO[by].signIn}`;
+      }
+      else if (t) {
+        add("review", "review", null, by, `Retro: ${t.problem}`, `Retro can't review ${name} sessions`);
+        out[out.length - 1].body = t.problem ?? undefined;
+      }
+      else add("review", "review", null, by, `Retro: the last ${both ? `${name} ` : ""}review failed`);
+    }
+  }
+
+  const failed = allJobs.filter((x) => x.j.job.state === "enabled" && lastRunText(x.j, now)?.failed && !(reviewFailed && x.host === null && x.j.job.name === "retro"));
   for (const { host, j } of newestFirst(failed, (x) => x.j.run.lastRunAt ?? "")) {
     // A rerun sets `lastRunAt` at its start and `lastExit` only at its end, so the pair is not one run.
     const last = j.running ? "is running again" : lastRunText(j, now)!.text.replace(/^Last run failed/, "failed").replace(/^./, (c) => c.toLowerCase());

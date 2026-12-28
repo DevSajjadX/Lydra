@@ -5,7 +5,10 @@ import { cleanup } from "@testing-library/react";
 afterEach(cleanup);
 
 // Tauri runtime APIs are not available in jsdom.
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockResolvedValue(null) }));
+// `review` answers as on a system without Retro.
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (cmd: string) => (cmd === "review" ? { state: "unsupported", problem: null, version: null, time: null, nextRunAt: null, brands: null, older: null, data: null } : null)),
+}));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 
 // jsdom has no ResizeObserver (the Move to menu uses one).

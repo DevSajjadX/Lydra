@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   AgentApp,
-  AdoptedJob, ChannelBody, ChannelResult, ChannelsView, DaemonState, HubChannel, HubConfig, HubSource, HubJob, HubNote, LiveSession, Machine, MachinesView, Settings, SettingsPatch, SettingsView, StatusPayload, TrayPictures, JobSpec } from "./types";
+  AdoptedJob, ChannelBody, ChannelResult, ChannelsView, DaemonState, HubChannel, HubConfig, HubSource, HubJob, HubNote, LiveSession, Machine, MachinesView, Settings, SettingsPatch, SettingsView, StatusPayload, TrayPictures, JobSpec, ReviewOp, SetupValue, SetupView } from "./types";
 
 export const getStatus = () => invoke<StatusPayload>("get_status");
 export const getSettings = () => invoke<SettingsView>("get_settings");
@@ -98,3 +98,11 @@ export const hubSessions = () => hub<LiveSession[]>({ op: "sessions" });
 export const hubStopSession = (pid: number, start: number) => hub<unknown>({ op: "stopSession", pid, start });
 export const hubInstallDaemon = () => hub<DaemonState>({ op: "installDaemon" });
 export const hubOpenPath = (path: string) => hub<unknown>({ op: "openPath", path });
+
+/** Retro: one `review` command with a named operation. `view`, `preview`, `models`, `set` and `schedule` answer. */
+export const review = <T = null>(op: ReviewOp) => invoke<T>("review", { op });
+
+/** The setup the app published and the request that waits. Rejects on a hub without it. */
+export const setupView = () => invoke<SetupView>("setup_view");
+/** `seen`: the current values of the asked keys, as the window showed them. */
+export const setupAct = (act: "approve" | "dismiss", hash: string, seen: Record<string, SetupValue>) => invoke<unknown>("setup_act", { act, hash, seen });

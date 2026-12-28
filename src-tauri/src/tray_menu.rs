@@ -90,8 +90,7 @@ pub fn account_line(a: &AccountStatus) -> (String, (Dot, u8)) {
         parts.join(" · ")
     };
     let highest = if dot == Dot::Unknown { 0 } else { a.limits.iter().map(|l| l.pct.clamp(0, 100)).max().unwrap_or(0) as u8 };
-    // The window's name for it (format.ts `shownName`): the label, else the name.
-    let name = if a.label.is_empty() { &a.name } else { &a.label };
+    let name = a.shown_name();
     let next = if a.use_next { " · use next" } else { "" };
     (format!("{name} · {detail}{next}"), (dot, highest))
 }

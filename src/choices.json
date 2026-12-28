@@ -1,0 +1,73 @@
+{
+  "syncSeconds": {
+    "30": "30 seconds",
+    "60": "1 minute",
+    "120": "2 minutes",
+    "300": "5 minutes",
+    "600": "10 minutes",
+    "1800": "30 minutes",
+    "3600": "1 hour"
+  },
+  "logTimes": {
+    "day": "20 Dec 10:15:04",
+    "iso": "2026-12-20 10:15:04",
+    "time": "10:15:04"
+  },
+  "trayIcons": {
+    "dragons": "Two dragons",
+    "tile": "App tile",
+    "border": "Border"
+  },
+  "reach": {
+    "all": "Every source",
+    "none": "Only sources I turn on"
+  },
+  "level": {
+    "all": "Everything",
+    "warn": "Warnings and errors",
+    "error": "Errors only"
+  },
+  "words": {
+    "notSynced": "Not synced",
+    "syncOff": "Sync is off on this system.",
+    "seconds": "{n} seconds"
+  },
+  "settings": {
+    "openAtLogin": {
+      "label": "Open at login",
+      "help": "Lydra starts hidden in the {place}.",
+      "unavailable": "Works in the installed app, not in a development build."
+    },
+    "showInDock": {
+      "label": "Show in Dock",
+      "help": "Off keeps Lydra in the menu bar only."
+    },
+    "autoUpdate": {
+      "label": "Install updates automatically",
+      "help": "Updates download in the background."
+    },
+    "trayIcon": {
+      "mac": "Menu bar icon",
+      "other": "Tray icon"
+    },
+    "logTimeFormat": {
+      "label": "Log times",
+      "help": "In this computer's time zone."
+    },
+    "syncInterval": {
+      "label": "Sync every"
+    },
+    "syncGroup": {
+      "label": "Sync group"
+    },
+    "syncEnvironments": {
+      "label": "Sync environments"
+    },
+    "channelReach": {
+      "label": "Sources"
+    },
+    "channelLevel": {
+      "label": "Which messages"
+    }
+  }
+}

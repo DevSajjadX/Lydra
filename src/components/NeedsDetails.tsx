@@ -1,11 +1,11 @@
 // The details of one Needs You item: what there is to know, and the pinned action.
-import { type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import * as api from "../api";
-import { cmdText, hostKey, hostLabel, lastRunText, machineLine, timeText } from "../hub";
+import { claimText, cmdText, hostKey, hostLabel, lastRunText, machineLine, timeText } from "../hub";
 import { shownName } from "../format";
 import { latest, type NeedsItem } from "../needsYou";
 import { MAC } from "../system";
-import type { AccountStatus, HubJob, LogTimeFormat, Machine, StatusPayload } from "../types";
+import type { AccountStatus, HubJob, LogTimeFormat, Machine, SetupAsk, SetupField, SetupValue, SetupView, StatusPayload } from "../types";
 import type { HubData } from "../useHub";
 import { OpenButton, SAME_LOGIN_NOTE, SIGN_IN_NOTE } from "./Accounts";
 import { failOf } from "./ChannelParts";
@@ -14,6 +14,11 @@ import { Command, Fact, PlaceLink } from "./Facts";
 import { ApprovalBody, ChangeBody, Changed, RunOutput, Since, Stale, diffOf, reviewed, useReviewed } from "./JobDecision";
 import type { RowAct } from "./NeedsYou";
 import { placeLabel } from "./Frame";
+import { ArrowRightIcon } from "./icons";
+import { WillShare } from "./MoveTo";
+import { askSince, context, fits, listDiff, shares, valueText, type Read, type Share } from "./setupText";
+import { CmdText } from "./CmdText";
+import { BRANDS, count, WHO } from "./reviewText";
 import { Pane } from "./TwoPane";
 
 /** The details' heading. A sentence that can run long stays in the body. */
@@ -40,7 +45,7 @@ export interface DetailProps {
   arming?: boolean;
 }
 
-export type DecisionKind = "approve" | "approveChange" | "dismiss" | "run" | "stop" | "enable" | "disable" | "remove" | "start" | "sync";
+export type DecisionKind = "approve" | "approveChange" | "dismiss" | "run" | "stop" | "enable" | "disable" | "remove" | "start" | "sync" | "approveSetup" | "dismissSetup";
 export interface Decision {
   kind: DecisionKind;
   state: "busy" | "done" | "failed";
@@ -142,6 +147,129 @@ function Change({ item, m, j, dec, arming, onShow, onMachines, onDecide }: JobPr
   );
 }
 
+const NO_FIT = "This request no longer fits Lydra's settings. Dismiss it and ask your agent again.";
+
+/** Folder and file names, shown as a job's folder is; `~` needs no quotes. */
+const names = (list: string[]) => cmdText(list, /^[A-Za-z0-9_@%+=:,./~-]+$/);
+const Name = ({ x }: { x: string }) => <span className="mono cmd"><CmdText text={names([x])} /></span>;
+
+/** One asked value: now and then new, or a list's added and removed entries, and what the setting does. */
+function Asked({ field, was, value, share }: { field: SetupField | undefined; was: SetupValue; value: SetupValue; share?: Share }) {
+  if (!fits(field, value)) return <dd>{claimText(valueText(field, value))}</dd>;
+  const help = field.help && <span className="small-line dim">{field.help}</span>;
+  const who = share && (
+    <span className="small-line">
+      {share.isNew && "New group. "}
+      {share.names.length > 1 ? <WillShare names={share.names.map(claimText)} environments={share.environments} />
+        : <>Only <bdi>{claimText(share.names[0] ?? "")}</bdi> is in it, so nothing is shared yet.</>}
+    </span>
+  );
+  if (field.kind !== "list") return <dd><bdi>{claimText(valueText(field, was))}</bdi> <ArrowRightIcon /><span className="sr-only">to</span> <bdi>{claimText(valueText(field, value))}</bdi>{who}{help}</dd>;
+  const { added, removed } = listDiff(was as string[], value as string[]);
+  return (
+    <dd>
+      {added.map((x) => <span key={`a${x}`} className="now">Added: <Name x={x} /></span>)}
+      {removed.map((x) => <span key={`r${x}`} className="was">Removed: <Name x={x} /></span>)}
+      {!added.length && !removed.length && "Same entries, new order"}
+      {help}
+    </dd>
+  );
+}
+
+/** A waiting setup request: who asked, its note, then each group's values. */
+function Setup({ setup, ask, dec, arming, onDecide }: DetailProps & { setup: SetupView; ask: SetupAsk }) {
+  const field = (k: string) => setup.fields.find((f) => f.key === k);
+  /** What turning reviews on starts: the asked value, or else the current one. */
+  const willReview = (a: SetupAsk) => {
+    if (a.changes["review.enabled"] !== true) return undefined;
+    const value = (k: string) => a.changes[k] ?? field(k)?.value;
+    const on = BRANDS.filter((by) => value(`review.${by}.on`) === true);
+    const calls = value("review.limits.dailyCalls");
+    if (!on.length || typeof calls !== "number") return undefined;
+    const who = on.map((by) => `${WHO[by].name} reviews your ${WHO[by].name} sessions`).join(" and ");
+    return `After you approve, ${who}, up to ${count(calls, "call")} in a daily review${on.length > 1 ? " each, on your own plans" : ", on your own plan"}.`;
+  };
+  const snap = (a: SetupAsk): Read => {
+    const asked = setup.fields.filter((f) => f.key in a.changes);
+    const seen = { ...context(a.changes, setup.fields), ...Object.fromEntries(asked.map((f) => [f.key, f.value])) };
+    return { ask: a, seen, shares: shares(a.changes, setup.fields), will: willReview(a) };
+  };
+  const version = (r: Read) => JSON.stringify([r.ask.hash, r.ask.why, r.ask.changes, r.seen, r.shares, r.will]);
+  // As a job change: a replaced request or a changed current value never swaps what is under the owner's click.
+  const live = snap(ask);
+  const [kept, setKept] = useState(live);
+  const [read, setRead] = useState<Read | null>(null);
+  const busy = running(dec);
+  const differs = version(kept) !== version(live);
+  // An approval changes the current values itself, so nothing is said while it runs.
+  const stale = differs && !busy;
+  const view = differs ? kept : live;
+  const shown = view.ask;
+  const since = read ? askSince(read, view, setup.fields, names) : [];
+  const keys = Object.keys(shown.changes);
+  const misfit = keys.some((k) => !fits(field(k), shown.changes[k]));
+  // In the published order; a key that is gone has no group.
+  const known = setup.fields.filter((f) => f.key in shown.changes);
+  const gone = keys.filter((k) => !field(k));
+  const groups = [...new Set(known.map((f) => f.group)), ...(gone.length ? [""] : [])];
+  const who = shown.addedBy && shown.addedBy.app !== "owner" ? claimText(shown.addedBy.appName) : null;
+  const act = (a: "approve" | "dismiss") => onDecide(a === "approve" ? "approveSetup" : "dismissSetup", () => api.setupAct(a, shown.hash, view.seen));
+  const approve = shown.changes["review.enabled"] === true ? "Approve and enable" : "Approve";
+  return (
+    <Pane arm={version(view)} version={version(view)} arming={arming}
+      note={(stale || since.length > 0 || dec?.error) && (
+        <>
+          {stale && <Stale onShow={showNew(() => { setRead(kept); setKept(live); })} />}
+          {since.length > 0 && <Changed key={version(view)} lines={since} />}
+          {dec?.error && !stale && <p className="hot-text" role="alert">{dec.error}</p>}
+        </>
+      )}
+      action={(
+        <>
+          <button type="button" className="btn aside" aria-disabled={!!busy || stale || undefined} data-busy={busy === "dismissSetup" || undefined}
+            onClick={() => { if (!busy && !stale) act("dismiss"); }}>
+            {busy === "dismissSetup" ? "Dismissing…" : "Dismiss"}
+          </button>
+          {primary(busy === "approveSetup" ? "Approving…" : approve, () => act("approve"), misfit, !!busy || stale)}
+        </>
+      )}>
+      <div className="details">
+        {misfit && <p className="warn-text">{NO_FIT}</p>}
+        {since.length > 0 && <Since key={version(view)} lines={since} />}
+        <div className="box facts">
+          <Fact name="Requested by">{who ?? "An agent"}</Fact>
+          <Fact name="Requested">{timeText(shown.created)}</Fact>
+        </div>
+        {shown.why && (
+          <section aria-label={`${who ?? "Agent"}'s note`}>
+            <h3>{who ?? "Agent"}'s note</h3>
+            <blockquote className="box" dir="auto">{claimText(shown.why)}</blockquote>
+          </section>
+        )}
+        {view.will && <p>{view.will}</p>}
+        {groups.map((g) => {
+          const rows = g ? known.filter((f) => f.group === g).map((f) => f.key) : gone;
+          return (
+            <section key={g} aria-label={g || "No longer in Lydra"}>
+              <h3>{g || "No longer in Lydra"}</h3>
+              <div className="box">
+                <dl className="kv diff">
+                  {rows.map((k) => (
+                    <Fragment key={k}>
+                      <dt>{field(k)?.label ?? claimText(k)}</dt>
+                      <Asked field={field(k)} was={view.seen[k]} value={shown.changes[k]} share={view.shares[k]} />
+                    </Fragment>
+                  ))}
+                </dl>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </Pane>
+  );
+}
+
 function FailedJob({ item, d, m, j, fmt, act, dec, arming, onShow }: JobProps) {
   return (
     <Pane arm={j.run.lastRunAt ?? ""} arming={arming} note={noteOf(dec?.error)} action={act && primary(act.pin, act.run, false, act.busy)}>
@@ -171,6 +299,10 @@ export default function NeedsDetails(p: DetailProps) {
     if (!m || !j) return null;
     const Part = item.type === "approval" ? Approval : item.type === "change" && j.change ? Change : item.type === "job" ? FailedJob : null;
     return Part && <Part {...p} m={m} j={j} />;
+  }
+  if (item.type === "setup") {
+    const ask = d.setup?.waiting;
+    return ask ? <Setup {...p} setup={d.setup!} ask={ask} /> : null;
   }
   if (item.type === "channel") {
     const c = d.channels[k]?.find((x) => x.name === item.name);
@@ -209,6 +341,13 @@ export default function NeedsDetails(p: DetailProps) {
         )}
         <p className="dim">Until it runs, scripts and agents can't send notifications, and jobs don't run.</p>
         <ShowIn item={item} onShow={onShow} />
+      </Body>
+    );
+  }
+  if (item.type === "review") {
+    return (
+      <Body arming={p.arming} action={primary("Open Retro", onShow)}>
+        <p className="dim">{item.body ?? "Its Runs and Setup tabs say why, and what you can do."}</p>
       </Body>
     );
   }

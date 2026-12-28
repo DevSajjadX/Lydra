@@ -1,0 +1,171 @@
+//! The Retro settings (macOS): from the review's view, and the calls of the window that apply them.
+use super::{field, option, value};
+use crate::tools::{self, Op, CLAUDE_MODELS, TIME};
+use hub::setup_api::Changes;
+use serde_json::{json, Map, Value};
+
+const OLDER: &str = "An older automation runs on this Mac. Open Retro in Lydra and let Lydra manage it first.";
+const BOTH_OFF: &str = "Keep one of them on, or disable Retro.";
+
+/// The listed choices, and the saved one when the list does not hold it (a full model name set by hand).
+fn options(mut all: Vec<Value>, saved: &str) -> Vec<Value> {
+    if !all.iter().any(|o| o["id"] == saved) {
+        all.push(option(saved, saved));
+    }
+    all
+}
+
+/// The hub or the script did not answer, so the view says nothing about the settings: ask again later.
+pub fn unanswered(view: &Value) -> bool {
+    let state = view["state"].as_str().unwrap_or("missing");
+    state == "needsHub" || (view["data"].is_null() && !matches!(state, "missing" | "needsClaude" | "older"))
+}
+
+/// The published settings and the steps only the owner can do, from the review's view. `codex` is the model list
+/// of the user's plan, None when unknown. `chatgpt_in`: `codex` is known to be signed in.
+pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<Value>, Vec<String>) {
+    let state = view["state"].as_str().unwrap_or("missing");
+    let config = &view["data"]["config"];
+    let problem = view["problem"].as_str();
+    match state {
+        "missing" => return (vec![], vec!["Open Retro in Lydra and download it.".into()]),
+        "needsHub" => return (vec![], vec![problem.unwrap_or("Turn on the background hub in Lydra.").into()]),
+        "needsClaude" => return (vec![], vec!["Install Claude Code or the codex command: Retro needs one of them.".into()]),
+        _ if config.is_null() => {
+            let why = if state == "older" { OLDER } else { problem.unwrap_or("Open Retro in Lydra: its settings cannot be read.") };
+            return (vec![], vec![why.into()]);
+        }
+        _ => {}
+    }
+    let locked = (state == "older").then_some(OLDER);
+    let mut out = vec![];
+    let mut add = |key: &str, label: &str, kind: &str, value: Value, help: &str, more: Value| {
+        let mut f = field(format!("review.{key}"), "Retro", label, kind, value, help, more);
+        f["locked"] = json!(locked);
+        out.push(f);
+    };
+    add("enabled", "Daily reviews", "bool", json!(state == "on"), "Runs a review each day and suggests changes to rules, skills and notes.", json!({}));
+    let time = view["time"].as_str().unwrap_or(TIME);
+    add("time", "Review time", "time", json!(time), "When the daily review starts, in this Mac's time.", json!({}));
+    add("notices", "Tell me in a new Claude session", "bool", config["notices"].clone(), "A new Claude session says that proposals wait.", json!({}));
+
+    let efforts = json!({ "options": [option("low", "Low"), option("medium", "Medium"), option("high", "High")] });
+    let claude: Vec<Value> = CLAUDE_MODELS.iter().map(|(id, name)| option(id, name)).collect();
+    let mut chatgpt = vec![option("sol", "Sol, the newest")];
+    chatgpt.extend(codex.unwrap_or_default().iter().filter_map(|m| Some(option(m["id"].as_str()?, m["name"].as_str()?))));
+    for (by, name, list) in [("claude", "Claude", claude), ("chatgpt", "ChatGPT", chatgpt)] {
+        let brand = &config[by];
+        let reads = format!("{name} reviews your {name} sessions only, and uses your {name} plan.");
+        add(&format!("{by}.on"), &format!("{name} sessions"), "bool", brand["on"].clone(), &reads, json!({}));
+        let model = brand["model"].as_str().unwrap_or_default();
+        add(&format!("{by}.model"), &format!("{name} model"), "choice", json!(model),
+            &format!("The model that reads your {name} sessions, on your {name} plan."), json!({ "options": options(list, model) }));
+        add(&format!("{by}.effort"), &format!("{name} effort"), "choice", brand["effort"].clone(),
+            &format!("Used for your {name} sessions. More effort uses more of your {name} plan."), efforts.clone());
+    }
+
+    for (key, label, help) in [
+        ("dailyCalls", "Calls in a daily review", "The most model calls in one daily review, for each of Claude and ChatGPT. One call reads up to 5 sessions. A weekly review adds 1 call, a monthly one 2, and applying a proposal 1."),
+        ("dailyProposals", "Daily proposals", "The most new proposals from a daily review, for each of Claude and ChatGPT."),
+        ("weeklyProposals", "Weekly proposals", "The most new proposals from a weekly review, for each of Claude and ChatGPT."),
+        ("notesProposals", "Monthly notes proposals", "The most new proposals about notes in a month, for each of Claude and ChatGPT."),
+        ("rulesProposals", "Monthly rule proposals", "The most new proposals about rules in a month, for each of Claude and ChatGPT."),
+    ] {
+        // The script owns the ranges. One too old to say them offers no limits.
+        if let Some([min, max]) = config["ranges"][key].as_array().map(Vec::as_slice) {
+            add(&format!("limits.{key}"), label, "number", config["limits"][key].clone(), help, json!({ "min": min, "max": max }));
+        }
+    }
+    for (key, label, help) in [
+        ("workRoots", "Project folders", "The reviewer reads what is in these folders, to suggest changes to their rules and notes."),
+        ("skillRoots", "Skill folders", "The reviewer reads what is in these skill folders."),
+        ("ruleFiles", "Rule files", "The reviewer reads what is in these files."),
+        ("excludeRoots", "Not reviewed", "A review proposes no change in these folders. The reviewer may still read what is in them."),
+    ] {
+        add(&format!("folders.{key}"), label, "list", config["folders"][key].clone(), help, json!({}));
+    }
+
+    let mut steps = vec![];
+    // `help` is shown to the owner, so what only an agent needs is said here.
+    if !matches!(state, "on" | "disabled") {
+        steps.push("Daily reviews were never on: review.time works only together with review.enabled=true.".to_string());
+    }
+    if view["brands"]["claude"]["signedIn"] == false && config["claude"]["on"] == true {
+        steps.push("Run claude in Terminal and sign in.".into());
+    }
+    if !chatgpt_in {
+        steps.push("To review your ChatGPT sessions, run codex login in Terminal.".into());
+    }
+    steps.extend(["claude", "chatgpt"].iter().filter_map(|by| view["brands"][by]["problem"].as_str().map(String::from)));
+    (out, steps)
+}
+
+/// The window's own calls that make the asked values true. Every value is absolute, so a second try is harmless.
+pub fn ops(view: &Value, changes: &Changes) -> Result<Vec<Op>, String> {
+    let mut patch = Map::new();
+    let (mut enabled, mut time) = (None, None);
+    for (key, value) in changes {
+        match key.strip_prefix("review.") {
+            Some("enabled") => enabled = value.as_bool(),
+            Some("time") => time = value.as_str().map(String::from),
+            Some(path) => put(&mut patch, path, value),
+            None => return Err(format!("This version of Lydra cannot set {key}.")),
+        }
+    }
+    let patch = (!patch.is_empty()).then(|| Value::Object(patch));
+    if enabled == Some(true) {
+        return Ok(vec![Op::Enable { patch, time }]);
+    }
+    if time.is_some() && !matches!(view["state"].as_str(), Some("on" | "disabled")) {
+        return Err("A review time needs Daily reviews to have been on. Dismiss this, then ask your agent to turn them on in the same request.".into());
+    }
+    let mut ops: Vec<Op> = patch.map(|patch| Op::Set { patch }).into_iter().collect();
+    ops.extend(time.map(|time| Op::Schedule { time }));
+    ops.extend((enabled == Some(false)).then_some(Op::Disable));
+    Ok(ops)
+}
+
+/// `limits.dailyCalls` into `{"limits":{"dailyCalls":…}}`, the script's own shape.
+fn put(to: &mut Map<String, Value>, path: &str, value: &Value) {
+    match path.split_once('.') {
+        None => {
+            to.insert(path.into(), value.clone());
+        }
+        Some((head, rest)) => {
+            if let Some(next) = to.entry(head).or_insert_with(|| json!({})).as_object_mut() {
+                put(next, rest, value);
+            }
+        }
+    }
+}
+
+/// The ChatGPT model and effort that would hold after the changes must be ones the plan offers.
+pub fn pair(fields: &[Value], changes: &Changes, codex: Option<&[Value]>) -> Result<(), String> {
+    const MODEL: &str = "review.chatgpt.model";
+    const EFFORT: &str = "review.chatgpt.effort";
+    let asked = changes.contains_key(MODEL)
+        || changes.contains_key(EFFORT)
+        || changes.get("review.chatgpt.on").is_some_and(|v| v == true);
+    let Some(list) = codex.filter(|_| asked) else { return Ok(()) };
+    let after = |key| changes.get(key).or_else(|| value(fields, key)).and_then(Value::as_str).unwrap_or_default();
+    let (model, effort) = (after(MODEL), after(EFFORT));
+    let id = if model == "sol" { tools::codex_sol(list) } else { Some(model) };
+    let name = if model == "sol" { "Sol" } else { model };
+    let Some(found) = id.and_then(|id| list.iter().find(|m| m["id"] == id)) else {
+        return Err(format!("{name} is not on your ChatGPT plan. Dismiss this and ask your agent for another model."));
+    };
+    if !found["efforts"].as_array().is_some_and(|all| all.iter().any(|e| e == effort)) {
+        return Err(format!("{name} does not offer {effort} effort. Dismiss this and ask your agent for another one."));
+    }
+    Ok(())
+}
+
+/// The last brand cannot be turned off: the hub job is the one switch for the whole review.
+pub fn one_on(fields: &[Value], changes: &Changes) -> Result<(), String> {
+    let off = |key| changes.get(key).or_else(|| value(fields, key)).is_some_and(|v| v == false);
+    let keys = ["review.claude.on", "review.chatgpt.on"];
+    if keys.iter().any(|k| changes.contains_key(*k)) && keys.into_iter().all(off) {
+        return Err(BOTH_OFF.into());
+    }
+    Ok(())
+}

@@ -25,3 +25,4 @@ What this project has learned: the owner's answers, rules they set, and mistakes
 - [CI Node version](ci-node-version.md) · newest LTS Node; can fail where the local Node passes
 - [Run the tool tests](run-tool-tests.md) · claude plugin test tools/lydra-band; the rest is the CI job `tools`
 - [Dev mod gets default options](dev-mod-gets-default-options.md) · use /lydra-band frame to test frames
+- [macOS runner queue timeout](macos-runner-queue-timeout.md) · 15m "not acquired by Runner" is GitHub, not code

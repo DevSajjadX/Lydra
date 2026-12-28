@@ -19,7 +19,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 hub = { path = "../hub" }
-tokio = { version = "1", features = ["time", "process"] }
+tokio = { version = "1", features = ["time", "process", "io-util"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"

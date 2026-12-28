@@ -293,7 +293,7 @@ describe("Account row and details", () => {
     render(<Card a={WORK} groups={groups} canMove onSetGroup={onSetGroup} />);
     fireEvent.click(screen.getByRole("button", { name: "Move to…" }));
     fireEvent.click(within(screen.getByRole("menu", { name: "Move WORK to" })).getByRole("menuitemradio", { name: /Team/ }));
-    expect(screen.getByText("Move WORK to Team? WORK, Home and Lab will share sessions.")).toBeInTheDocument();
+    expect(screen.getByText((_, e) => e?.tagName === "P" && e.textContent === "Move WORK to Team? WORK, Home and Lab will share sessions.")).toBeInTheDocument();
     expect(onSetGroup).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Move" }));
     await waitFor(() => expect(onSetGroup).toHaveBeenCalledWith("work", "Team"));

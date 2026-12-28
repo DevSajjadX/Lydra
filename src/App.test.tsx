@@ -34,6 +34,7 @@ vi.mock("./api", () => ({
   hubAgents: vi.fn(async () => []),
   hubJobs: vi.fn(async () => []),
   hubDeleteNotes: vi.fn(async () => ({ removed: 1 })),
+  review: vi.fn(async () => null),
 }));
 vi.mock("./update", async () => ({
   checkForUpdate: vi.fn().mockResolvedValue(null),

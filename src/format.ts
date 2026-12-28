@@ -81,11 +81,8 @@ export function textOn(bg: string): string {
 /** Sync groups compare by trimmed lowercase name, like the backend's `group_key`. */
 export const groupKey = (g: string) => g.trim().toLowerCase();
 
-/** The name the UI shows for an account: its label, else its name. */
+/** The name the UI shows for an account: its label, else its name. The backend's rule is `AccountStatus::shown_name`. */
 export const shownName = (a: { label: string; name: string }) => (a.label === "" ? a.name : a.label);
-
-/** "A", "A and B", "A, B and C". */
-export const joinNames = (n: string[]) => (n.length < 2 ? n.join("") : `${n.slice(0, -1).join(", ")} and ${n[n.length - 1]}`);
 
 /** The first grapheme of a name: one user-perceived character, not half of an emoji. */
 export function firstGrapheme(s: string): string {

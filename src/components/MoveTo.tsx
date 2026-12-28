@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { groupKey, isolate, joinNames, shownName } from "../format";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import choices from "../choices.json";
+import { groupKey, isolate, shownName } from "../format";
 import { MAC } from "../system";
 import type { AccountStatus } from "../types";
 import { CheckIcon, PlusIcon } from "./icons";
@@ -29,6 +30,18 @@ interface Props {
   onLayer?: (layer: { engaged: boolean; confirm: boolean; naming: boolean }) => void;
   /** Another question opened: this one closes. */
   dropQuestion?: boolean;
+}
+
+const NONE = choices.words.notSynced;
+
+/** Who a group's sessions reach: the confirm here, and the approval of a setup request. */
+export function WillShare({ names, environments }: { names: string[]; environments: boolean }) {
+  return (
+    <>
+      {names.map((n, i) => <Fragment key={i}>{i > 0 && (i === names.length - 1 ? " and " : ", ")}<bdi>{n}</bdi></Fragment>)}
+      {` will share sessions${environments ? " and environments" : ""}.`}
+    </>
+  );
 }
 
 const DEFAULT_HINT = `Press ${MAC ? "Return" : "Enter"} to create it.`;
@@ -179,7 +192,7 @@ export default function MoveTo({ a, groups, onSetGroup, moving = false, off = fa
       <div className="fact">
         <span className="nowrap">Sync group</span>
         <span className="fact-value">
-          <span><bdi>{a.group ?? "Not synced"}</bdi></span>
+          <span><bdi>{a.group ?? NONE}</bdi></span>
           <button ref={btn} type="button" className="btn fact-btn" data-move-for={a.id} aria-haspopup="menu" aria-expanded={open} aria-disabled={busy || off || confirm != null || undefined} data-busy={(busy && confirm == null) || undefined}
             onClick={() => { if (!busy && !off && confirm == null) open ? close(false) : setOpen(true); }}>
             {/* The confirm says "Moving…" itself. */}
@@ -189,7 +202,7 @@ export default function MoveTo({ a, groups, onSetGroup, moving = false, off = fa
       </div>
       {open && (
           <Menu anchor={btn} onClose={close} onEscape={leaveNaming} className="move-menu" label={`Move ${me} to`}>
-            {row("none", "Not synced", () => void moveTo(null))}
+            {row("none", NONE, () => void moveTo(null))}
             <div className="mm-sep" role="separator" />
             {groups.map((g) => row(g.name, g.name, () => void moveTo(g), g))}
             <div className="mm-sep" role="separator" />
@@ -216,7 +229,7 @@ export default function MoveTo({ a, groups, onSetGroup, moving = false, off = fa
         )}
       {confirm != null && target && (
         <div className="move-confirm">
-          <p>{`Move ${isolate(me)} to ${isolate(target.name)}? ${joinNames([me, ...others(target).map((m) => m.name)].map(isolate))} will share sessions${target.environments ? " and environments" : ""}.`}</p>
+          <p>Move <bdi>{me}</bdi> to <bdi>{target.name}</bdi>? <WillShare names={[me, ...others(target).map((m) => m.name)]} environments={!!target.environments} /></p>
           <div className="acts end">
             <button ref={cancelBtn} type="button" className="btn" data-cancel="confirm" aria-disabled={busy || undefined} onClick={cancel}>Cancel</button>
             <button type="button" className="btn primary" aria-disabled={busy || undefined} data-busy={busy || undefined} onClick={() => void doConfirm()}>{busy ? "Moving…" : "Move"}</button>

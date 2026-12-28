@@ -8,7 +8,7 @@ Tray app that runs several Claude desktop accounts side by side, syncs their ses
 - Claude code lives in one module (`claude/`). There is no adapter interface.
 - The hub lives in the `hub/` crate (no Tauri dependency): store, channels, scheduler, runner, API, CLI and MCP. `lydrad` runs on macOS (SMAppService), on Linux (a systemd user service that `daemon.rs` writes), on Windows (a `Run` entry, and the app starts it again after a crash) and in Docker.
 - Lydra is a companion to Lydra Band. It works alone.
-- `tools/` holds the sources of the built-in tools: `lydra-band` (a Claude Code mod), `lydra-review` (the `retro` skill) and `lydra-review-automation` (its background job, not MIT). `.claude-plugin/marketplace.json` lets people install the first two without the app.
+- `tools/` holds the sources of the built-in tools: `lydra-band` (a Claude Code mod), `retro` (a skill) and `retro-automation` (its background job, not MIT). `.claude-plugin/marketplace.json` lets people install the first two without the app.
 
 ## Build / run
 

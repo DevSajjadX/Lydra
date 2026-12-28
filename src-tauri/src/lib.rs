@@ -1,6 +1,7 @@
 //! Lydra backend entrypoint: load settings, manage shared state, build the tray, start the sync scheduler.
 pub mod adopt;
 pub mod bootstrap;
+mod choices;
 mod cli_install;
 mod daemon;
 mod hub_view;
@@ -9,12 +10,14 @@ mod commands;
 pub mod open;
 pub mod scheduler;
 pub mod settings;
+mod setup;
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod sign_in_route;
 mod state;
 pub mod status_cli;
 pub mod sync;
 mod system_ops;
+mod tools;
 mod tray;
 pub mod tray_icon;
 pub mod tray_menu;
@@ -137,6 +140,7 @@ pub fn run() {
             } else {
                 start_hub();
             }
+            setup::watch_hub(handle.clone());
             scheduler::spawn(handle);
             Ok(())
         })
@@ -167,6 +171,9 @@ pub fn run() {
             commands::install_cli,
             commands::open_login_items,
             hub_view::hub,
+            tools::review,
+            setup::setup_view,
+            setup::setup_act,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Lydra");

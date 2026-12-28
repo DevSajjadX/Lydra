@@ -1,3 +1,4 @@
+import choices from "../choices.json";
 import { useId, useRef, useState } from "react";
 import { DiscardDialog, useDirty } from "./Discard";
 import { groupKey } from "../format";
@@ -95,13 +96,13 @@ export default function GroupHeader({ id, group, names, syncEnabled, onEnvironme
             <div className="group-opt">
               <div className="text">
                 <span className="opt-label">
-                  <label htmlFor={`${uid}-env`}>Sync environments</label>
+                  <label htmlFor={`${uid}-env`}>{choices.settings.syncEnvironments.label}</label>
                   <NoteTip label="About environment variables">
                     Environment variables don't sync. They can hold passwords or tokens, so Lydra never reads them. Set them in each account's Claude window.
                   </NoteTip>
                 </span>
                 <span className="hint dim" id={`${uid}-env-hint`}>
-                  {!syncEnabled ? "Sync is off on this system." : active ? "An account gets changes when its Claude window is closed." : "Add 1 more account to sync."}
+                  {!syncEnabled ? choices.words.syncOff : active ? "An account gets changes when its Claude window is closed." : "Add 1 more account to sync."}
                 </span>
               </div>
               <input id={`${uid}-env`} type="checkbox" role="switch" aria-describedby={`${uid}-env-hint`} disabled={!syncEnabled || !active} checked={environments ?? false}

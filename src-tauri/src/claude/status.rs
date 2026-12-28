@@ -100,6 +100,17 @@ pub fn task_warnings(accounts: &[AccountStatus]) -> Vec<String> {
     tasks::warnings(&all)
 }
 
+impl AccountStatus {
+    /// The name the window shows (format.ts `shownName`): the owner's label, else the name.
+    pub fn shown_name(&self) -> &str {
+        if self.label.is_empty() {
+            &self.name
+        } else {
+            &self.label
+        }
+    }
+}
+
 fn default_frame(name: &str, i: usize) -> frames::Frame {
     let upper = name.to_uppercase();
     let label = if frames::label_ok(&upper) {

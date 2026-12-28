@@ -71,6 +71,12 @@ And this asks for a backup every weekday at 2 in the morning:
 lydra job add --name backup --at 02:00 --weekdays 1,2,3,4,5 -- /path/to/backup.sh
 ```
 
+An agent can also set up Lydra for you: app settings, sync groups, what each channel hears and, on macOS, Retro. It sends one request, and nothing changes until you approve it under **Needs You**:
+
+```bash
+lydra setup ask --why "Start with a small budget" review.enabled=true review.limits.dailyCalls=5
+```
+
 `lydra --help` has the rest.
 
 On Linux, this part runs as a systemd service for your user, so it needs a system with systemd. It stops when you log out and starts again when you log in. To turn it off, run `systemctl --user disable --now lydrad`. Lydra leaves it off until you turn it on again in the window. Removing the package stops it too.
@@ -109,7 +115,7 @@ If you want the limits in a script, there's a small tool inside the app:
 /Applications/Lydra.app/Contents/MacOS/lydra-status --json
 ```
 
-## Lydra Band and Lydra Review
+## Lydra Band and Retro
 
 These two tools for Claude Code live in this repo. You can install either one on its own, with or without the Lydra app.
 
@@ -126,12 +132,12 @@ The numbers in this picture are made up.
 claude plugin install lydra-band --marketplace Esi-Abolfazl/Lydra
 ```
 
-If you already have usage-band, keep only one of the two, or you get two bands. [More about Lydra Band](docs/lydra-band.md) covers the details pane and the account colors.
+If you already have usage-band, you don't have to do anything: it updates to Lydra Band and keeps your settings. Don't install both, or you get two bands. [More about Lydra Band](docs/lydra-band.md) covers the details pane and the account colors.
 
-**Lydra Review** is the `retro` skill. It looks back at a session and suggests up to three changes to your rules. Nothing changes until you say yes.
+**Retro**, short for retrospect, looks back at a session and suggests up to three changes to your rules. Nothing changes until you say yes.
 
 ```bash
-claude plugin install lydra-review --marketplace Esi-Abolfazl/Lydra
+claude plugin install retro --marketplace Esi-Abolfazl/Lydra
 ```
 
 Or, for Codex, Cursor and other agents:
@@ -140,7 +146,7 @@ Or, for Codex, Cursor and other agents:
 npx skills add Esi-Abolfazl/Lydra --skill retro
 ```
 
-Then ask for a retro at the end of a session. [More about Lydra Review](docs/lydra-review.md) has the setup for running it without asking.
+Then ask for a retro at the end of a session. [More about Retro](docs/retro.md) has the setup for running it without asking.
 
 ## Work on Lydra
 
@@ -154,4 +160,4 @@ pnpm test
 
 The [changelog](CHANGELOG.md) has what's new, and the reasons behind the bigger decisions are in [docs/adr](docs/adr).
 
-MIT licensed, except [tools/lydra-review-automation](tools/lydra-review-automation), which has [its own license](tools/lydra-review-automation/LICENSE.md). See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+MIT licensed, except [tools/retro-automation](tools/retro-automation), which has [its own license](tools/retro-automation/LICENSE.md). See [LICENSE](LICENSE) and [NOTICE](NOTICE).

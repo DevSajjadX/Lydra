@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as api from "../api";
 import { cmdText, dayStrip, envName, hostKey, hostLabel, lastResultShort, lastRunText, launchdScheduleText, nextRunText, scheduleText, timeText, timeoutText } from "../hub";
 import type { AdoptedJob, HubJob, LogTimeFormat, Machine } from "../types";
+import { MAC } from "../system";
 import type { HubData } from "../useHub";
 import { JobNotifications } from "./ChannelParts";
 import { CmdText } from "./CmdText";
@@ -40,6 +41,8 @@ interface Props {
   onOpenMachines: () => void;
   onAddChannel: (host: string | null) => void;
   onNotifications: (host: string | null, name: string) => void;
+  onReview?: () => void;
+  onReviewChanged?: () => Promise<unknown>;
 }
 
 /** A button of the pinned bar. `wait` keeps the focus on one that cannot act for now. */
@@ -79,7 +82,7 @@ function DayStrip({ j }: { j: HubJob }) {
 const errorsOf = (mine: Owned[]) => mine.flatMap((x) => (x.error ? [<p key={x.error} className="hot-text" role="alert">{x.error}</p>] : []));
 const noteOf = (parts: ReactNode[]) => (parts.some(Boolean) ? <>{parts}</> : undefined);
 
-function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing, onEngaged, onSaved, leave, onOpenMachines, onAddChannel, onNotifications, gone }: Props & { row: JobRow; m: Machine; j: HubJob; gone: boolean }) {
+function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing, onEngaged, onSaved, leave, onOpenMachines, onAddChannel, onNotifications, onReview, onReviewChanged, gone }: Props & { row: JobRow; m: Machine; j: HubJob; gone: boolean }) {
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -107,6 +110,9 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
   }, [confirm]);
 
   const name = j.job.name;
+  /** Retro's own job: its schedule and its removal are handled there. */
+  const [program, flag, ...extra] = j.job.cmd;
+  const managed = MAC && m.name === null && name === "retro" && j.job.state !== "pending" && !!program?.endsWith("/tools/retro.sh") && flag === "--job" && !extra.length;
   const k = hostKey(m.name);
   const mine = decsOf(decs, row);
   const busy = mine.find((x) => x.state === "busy")?.kind;
@@ -121,7 +127,11 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
   const spec = r.shown.job;
 
   const decide = (kind: DecisionKind, run: () => Promise<unknown>) => onDecide(jobTarget(kind, m.name, name), kind, run);
-  const jobAct = (act: api.JobAct, specHash?: string | null) => decide(act, () => specHash === undefined ? api.hubJobAct(m.name, name, act) : api.hubJobAct(m.name, name, act, specHash));
+  const jobAct = (act: api.JobAct, specHash?: string | null) => decide(act, () => {
+    // Retro's on and off also switches its Claude plugin.
+    if (managed && (act === "enable" || act === "disable")) return api.review({ op: act }).finally(() => onReviewChanged?.());
+    return specHash === undefined ? api.hubJobAct(m.name, name, act) : api.hubJobAct(m.name, name, act, specHash);
+  });
   const changeAct = (act: "approve" | "dismiss") => decide(act === "approve" ? "approveChange" : "dismiss", () => api.hubChangeAct(m.name, name, act, change!.hash));
   const edit = () => leave(() => { onEngaged(); setEditing(true); nudge(1, ".pane-details"); });
   const closeEdit = () => { setEditing(false); nudge(-1, ".pane-details"); };
@@ -138,7 +148,7 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
   const owner = !!block;
   const addOwner = block && m.state === "online" && !m.owner;
   const disable = !off && !pending && bar("off", busy === "disable" ? "Disabling…" : "Disable", () => jobAct("disable"), "aside", owner, !!busy);
-  const editBtn = bar("edit", "Edit", edit, "aside", owner, !!busy || r.saving);
+  const editBtn = !managed && bar("edit", "Edit", edit, "aside", owner, !!busy || r.saving);
 
   const open = addOwner ? bar("machines", "Open machine", onOpenMachines, "primary") : null;
   const lines = change ? diffOf(spec, change.job) : [];
@@ -159,13 +169,13 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
         <>
           {bar("dismiss", busy === "dismiss" ? "Dismissing…" : "Dismiss", () => changeAct("dismiss"), lines.length ? "aside" : "primary", owner, !!busy || r.stale || r.saving)}
           {lines.length > 0 && bar("approve-change", busy === "approveChange" ? "Approving…" : "Approve change", () => changeAct("approve"), "primary", owner, !!busy || r.stale || r.saving)}
-          <button key="more" ref={more} type="button" className="icon-btn" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={menu} disabled={owner}
-            onClick={() => setMenu(!menu)}><MoreIcon /></button>
+          {!(off && managed) && <button key="more" ref={more} type="button" className="icon-btn" aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={menu} disabled={owner}
+            onClick={() => setMenu(!menu)}><MoreIcon /></button>}
           {menu && (
             <Menu anchor={more} label="More actions" onClose={(back) => { setMenu(false); if (back) more.current?.focus(); }}>
               {!off && <MenuItem text="Disable" disabled={!!busy || r.saving} onPick={() => { setMenu(false); more.current?.focus(); jobAct("disable"); }} />}
               {/* The button takes the focus first: the menu item leaves, and the focus would go to the page. */}
-              <MenuItem text="Edit" disabled={r.saving} onPick={() => { setMenu(false); more.current?.focus(); edit(); }} />
+              {!managed && <MenuItem text="Edit" disabled={r.saving} onPick={() => { setMenu(false); more.current?.focus(); edit(); }} />}
             </Menu>
           )}
         </>
@@ -209,6 +219,12 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
       action={actions}>
       <div className="details">
         {block && <p className="warn-text">{block}</p>}
+        {managed && (
+          <>
+            <p>Managed in Retro</p>
+            {onReview && <PlaceLink onClick={onReview}>Open Retro</PlaceLink>}
+          </>
+        )}
         {r.since.length > 0 && <Since key={reviewed(r.shown)} lines={r.since} />}
         {pending ? <ApprovalBody m={m} spec={spec} /> : (
           <>
@@ -254,7 +270,7 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, onDecide, onEditing,
         {/* One place for both orders: an open picker keeps its ticks through Approve. */}
         {channels}
         {!pending && <PlaceLink onClick={() => onNotifications(m.name, name)}>Show notifications</PlaceLink>}
-        {!addOwner && (
+        {!addOwner && !managed && (
           <section className="apart" aria-label="Remove">
             <button type="button" className="btn danger" data-remove disabled={owner} aria-disabled={!!busy || r.saving || confirm || undefined}
               onClick={(e) => { if (e.detail <= 1 && !busy && !r.saving) ask(); }}>Remove job…</button>

@@ -1,6 +1,6 @@
 // Every icon in the app comes from Lucide through this file. Never draw one by hand: a hand-made gear twice read as a light/dark switch.
 import {
-  ArrowRight, Bell, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleArrowUp, CircleCheck, CircleX, Clock, Ellipsis, Info,
+  ArrowRight, Bell, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleArrowUp, CircleCheck, CircleX, ClipboardCheck, Clock, Ellipsis, Info,
   Monitor, PanelLeft, Plus, RefreshCw, Send, Settings, SquareTerminal, Trash2, TriangleAlert, UsersRound, X, type LucideIcon,
 } from "lucide-react";
 
@@ -36,3 +36,4 @@ export const JobsIcon = icon(Clock);
 export const SessionsIcon = icon(SquareTerminal);
 export const ChannelsIcon = icon(Send);
 export const MachinesIcon = icon(Monitor);
+export const ReviewIcon = icon(ClipboardCheck);

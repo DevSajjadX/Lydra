@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "./api";
 import { isHidden } from "./format";
 import { claimText, hostKey } from "./hub";
-import type { AdoptedJob, ChannelBody, ChannelKind, ChannelLevel, ChannelReach, ChannelResult, ChannelState, HubJob, HubNote, HubSource, LiveSession, Machine, MachinesView } from "./types";
+import type { AdoptedJob, ChannelBody, ChannelKind, ChannelLevel, ChannelReach, ChannelResult, ChannelState, HubJob, HubNote, HubSource, LiveSession, Machine, MachinesView, SetupView } from "./types";
 
 const REFRESH_MS = 30_000;
 const FULL_READ_MS = 5 * 60_000;
@@ -56,6 +56,8 @@ export interface HubData {
   adoptedError?: string;
   /** "unknown" when the process list could not be read. */
   sessions: LiveSession[] | "unknown" | null;
+  /** This Mac's setup. Null: not read, or this hub has none. */
+  setup: SetupView | null;
 }
 
 /** The one implementation of each channel and source write. Writes of a host arrive in the order they were made. */
@@ -115,7 +117,7 @@ function failure(what: Exclude<Failure["what"], "other">, host: string | null, c
   return { what, host, channel, source, text: `${claimText(channel)}: could not ${to[what]}.${error ? ` ${error}` : ""}` };
 }
 
-const EMPTY: HubData = { view: null, error: null, notes: {}, noteErrors: {}, copies: [], jobs: {}, jobErrors: {}, channels: {}, kinds: {}, channelErrors: {}, sources: {}, sourceErrors: {}, ops: {}, io: null as unknown as ChannelIo, seen: {}, adopted: null, sessions: null };
+const EMPTY: HubData = { view: null, error: null, notes: {}, noteErrors: {}, copies: [], jobs: {}, jobErrors: {}, channels: {}, kinds: {}, channelErrors: {}, sources: {}, sourceErrors: {}, ops: {}, io: null as unknown as ChannelIo, seen: {}, adopted: null, sessions: null, setup: null };
 
 /** A host's channels with the settings that are being saved. */
 export function channelsOf(d: HubData, k: string): ChannelState[] | undefined {
@@ -291,7 +293,13 @@ export function useHub(wantSources = false) {
           if (!gone()) setD((o) => ({ ...o, jobErrors: { ...o.jobErrors, [k]: String(e) } }));
         }
       };
-      await Promise.allSettled([notes(), jobs()]);
+      const setup = async () => {
+        if (host !== null) return;
+        // A failed read keeps the last one, as for jobs.
+        const v = await api.setupView().catch(() => null);
+        if (v && !gone()) setD((o) => ({ ...o, setup: v }));
+      };
+      await Promise.allSettled([notes(), jobs(), setup()]);
     });
   }, [once]);
 

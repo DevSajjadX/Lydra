@@ -1,4 +1,5 @@
 // One channel: what is wrong and its fix, what was delivered, what it sends, its setup and Remove.
+import choices from "../choices.json";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { claimText, hostKey, hostLabel, timeText, versionText } from "../hub";
 import { latest } from "../needsYou";
@@ -426,7 +427,7 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
 
           <section aria-label="What it sends">
             <h3>What it sends</h3>
-            <Seg<ChannelReach> label="Sources"value={c.default} options={REACH_TEXT} disabled={off}
+            <Seg<ChannelReach> label={choices.settings.channelReach.label} value={c.default} options={REACH_TEXT} disabled={off}
               // It changes what an open picker would do, so that form closes first.
               onChange={(v, el) => {
                 if (saving) return;
@@ -438,7 +439,7 @@ function Channel({ d, host, name, added, onEngaged, onRemove, onSource, onNote, 
                   void d.io.put(host, name, { kind: c.kind, default: v }, "from", onScreen, v).catch(() => {});
                 });
               }} />
-            <label className="field level">Which messages
+            <label className="field level">{choices.settings.channelLevel.label}
               <select value={c.level} disabled={off} onChange={(e) => { const v = e.target.value as ChannelLevel; void d.io.put(host, name, { kind: c.kind, level: v }, "level", onScreen, v).catch(() => {}); }}>
                 {(Object.keys(LEVEL_TEXT) as ChannelLevel[]).map((v) => <option key={v} value={v}>{LEVEL_TEXT[v]}</option>)}
               </select>

@@ -57,7 +57,7 @@ interface ListProps {
 /** The second line: the place, then who asked. */
 function subOf(i: NeedsItem, d: HubData): string {
   const j = d.jobs[hostKey(i.host)]?.find((x) => x.job.name === i.name);
-  const who = i.type === "approval" ? j?.job.addedBy?.appName : i.type === "change" ? j?.change?.addedBy?.appName : undefined;
+  const who = i.type === "setup" ? d.setup?.waiting?.addedBy?.appName : i.type === "approval" ? j?.job.addedBy?.appName : i.type === "change" ? j?.change?.addedBy?.appName : undefined;
   return who ? `${placeLabel(i.place)} · ${who}` : placeLabel(i.place);
 }
 

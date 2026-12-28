@@ -76,7 +76,7 @@ function StopButton({ busy, name, onPress }: { busy: boolean; name: string; onPr
 }
 
 /** What failed, as "{job}: could not approve. {reason}". */
-export const VERB: Record<DecisionKind, string> = { approve: "approve", approveChange: "approve the change", dismiss: "dismiss the change", run: "run", stop: "stop", enable: "enable", disable: "disable", remove: "remove", start: "start", sync: "sync" };
+export const VERB: Record<DecisionKind, string> = { approve: "approve", approveChange: "approve the change", dismiss: "dismiss the change", run: "run", stop: "stop", enable: "enable", disable: "disable", remove: "remove", start: "start", sync: "sync", approveSetup: "approve", dismissSetup: "dismiss the request" };
 
 /** Name, dot, the second line and the next run of a row. */
 function texts(r: JobRow, machine: string | null) {

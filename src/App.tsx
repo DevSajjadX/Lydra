@@ -33,6 +33,9 @@ import { MachineDetails, MachineList, machineRowId, type ShowPlace } from "./com
 import { isHidden, shownName } from "./format";
 import { badgeText, claimText, exitText, hostKey, hostLabel, nextRunText } from "./hub";
 import { about, other, unreadOf, useHub, type Failure } from "./useHub";
+import { useReview } from "./useReview";
+import { troubles } from "./components/reviewText";
+import Review, { hasPanes, reviewHead, type ReviewTab } from "./components/Review";
 import { checkForUpdate, downloadUpdate, installBeforeQuit, installUpdate, nextUpdatePhase, restartToUpdate, type UpdatePhase } from "./update";
 import type { Machine, SettingsPatch, SettingsView, StatusPayload } from "./types";
 
@@ -58,11 +61,11 @@ interface Entry extends Owned {
 
 /** hub_view.rs's words for a change that left before the owner's press. */
 const CHANGE_GONE = "This change is gone.";
-const SUBJECT: Partial<Record<DecisionKind, string>> = { start: "Background hub", sync: "Sync" };
-const SAID: Partial<Record<DecisionKind, string>> = { approve: "Job approved.", approveChange: "Change approved.", dismiss: "Change dismissed.", start: "Starting the background hub.", sync: "Sync finished." };
+const SUBJECT: Partial<Record<DecisionKind, string>> = { start: "Background hub", sync: "Sync", approveSetup: "Setup", dismissSetup: "Setup" };
+const SAID: Partial<Record<DecisionKind, string>> = { approve: "Job approved.", approveChange: "Change approved.", dismiss: "Change dismissed.", start: "Starting the background hub.", sync: "Sync finished.", approveSetup: "Setup approved.", dismissSetup: "Request dismissed." };
 const saidOf = (d: Entry) => SAID[d.kind] ?? `${claimText(d.name)} ${({ stop: "stopped", enable: "enabled", disable: "disabled", remove: "removed", run: "started" } as Partial<Record<DecisionKind, string>>)[d.kind]}.`;
 /** Decided the moment the request succeeds. The others are over only when their item left. */
-const AT_ONCE: ReadonlySet<DecisionKind> = new Set<DecisionKind>(["approve", "approveChange", "dismiss", "stop", "enable", "disable", "remove"]);
+const AT_ONCE: ReadonlySet<DecisionKind> = new Set<DecisionKind>(["approve", "approveChange", "dismiss", "approveSetup", "dismissSetup", "stop", "enable", "disable", "remove"]);
 const OF_A_JOB: ReadonlySet<string> = new Set(["approval", "change", "job", "channel", "act"]);
 
 /** A page of its own under a place: "Agents and command line". */
@@ -154,6 +157,8 @@ export default function App() {
   const chanSel = useSelection();
   const srcSel = useSelection();
   const machSel = useSelection();
+  const reviewSel = useSelection();
+  const [reviewTab, setReviewTab] = useState<ReviewTab>("proposals");
   /** The Add a machine form, which takes the place of the details. */
   const [addMach, setAddMach] = useState<{ n: number; again?: Again } | null>(null);
   const addMachNow = useRef(addMach);
@@ -189,6 +194,7 @@ export default function App() {
     channels: { sel: chanSel, rowId: (id) => id, own: true },
     sources: { sel: srcSel, rowId: (id) => id, own: true },
     machines: { sel: machSel, rowId: (id) => id, own: true },
+    review: { sel: reviewSel, rowId: (id) => `review/${id}`, own: true },
   };
   const closeAdds = () => {
     setAdding(false);
@@ -556,6 +562,8 @@ export default function App() {
   // Until the settings answer, or if they never do, the user agent says which OS this is.
   const mac = settings ? settings.os === "macos" : MAC;
   const { data: hub, fails, tell, untell, dismiss, refresh: refreshHub, readHost, readAdopted, forget, drop } = useHub(history.list[history.at].place === "channels");
+  const onReview = history.list[history.at].place === "review" && !history.list[history.at].page;
+  const review = useReview(mac, onReview);
   const machines = hub.view?.machines ?? [];
   const multi = machines.length > 1;
   /** Every saved machine has answered once: only then is "there is none" true. */
@@ -563,12 +571,14 @@ export default function App() {
   const say = useCallback((text: string) => setMoved({ text }), [setMoved]);
   const unread = machines.flatMap((m) => unreadOf(hub, hostKey(m.name)));
   /** By type: the counts and the menu bar keep this order. */
-  const found = needsYou({ status: payload, view: hub.view, jobs: hub.jobs, channels: hub.channels });
+  const found = needsYou({ status: payload, view: hub.view, jobs: hub.jobs, channels: hub.channels, review: review.view, setup: hub.setup });
   const marks: Marks = {
     needs: found.length,
-    dots: new Set<Place>(found.map((i) => i.place)),
+    // A setup request is decided in Needs You only: its place shows no dot.
+    dots: new Set<Place>(found.filter((i) => i.type !== "setup").map((i) => i.place)),
     unread: unread.length,
     unreadError: unread.some((n) => n.run || n.level === "error"),
+    review: review.view?.data?.proposals.length ?? 0,
   };
 
   const here = history.list[history.at];
@@ -642,7 +652,7 @@ export default function App() {
   const noOwner = !!hub.view && answered && !addChan && !machines.some(usable) && Object.keys(hub.channels).length === 0;
   const noChans = tab === "channels" && !!hub.view && !addChan && machines.length === 1 && hub.channels[hostKey(null)]?.length === 0 && !hub.channelErrors[hostKey(null)];
   const chanPanes = onChans && !noOwner && !noChans;
-  const detailsOpen = narrow && !!shownList && !(onJobs && (noJobs || noneHere)) && !(onChans && !chanPanes) && (shownList.sel.chosen || (onAccounts && adding) || (onChans && !!addChan) || (onMachines && !!addMach));
+  const detailsOpen = narrow && !!shownList && !(onJobs && (noJobs || noneHere)) && !(onChans && !chanPanes) && !(onReview && !hasPanes(review.view)) && (shownList.sel.chosen || (onAccounts && adding) || (onChans && !!addChan) || (onMachines && !!addMach));
 
   // A removed or filtered-out machine takes its selection; beside its list the first row shows.
   useLayoutEffect(() => {
@@ -751,6 +761,7 @@ export default function App() {
   const versionOf = (id: string, host: string | null, name: string) => {
     const type = id.split("/")[0];
     if (type === "launchd") return String(hub.adopted?.items.find((a) => a.label === name)?.pid);
+    if (type === "setup") return hub.setup?.waiting?.hash ?? "";
     const j = jobAt(host, name);
     if (type === "approval") return j?.specHash ?? "";
     if (type === "change") return j?.change?.hash ?? "";
@@ -1196,6 +1207,18 @@ export default function App() {
   const openItem = (i: NeedsItem) => {
     const from = `needs/${i.id}`;
     if (i.place === "machines") return openMachine(i.host, from);
+    if (i.place === "review") {
+      // A failed run is in Runs; a sign-out or a brand's problem is told in Setup.
+      const signedOut = !!review.view && troubles(review.view).some((t) => t.by === i.name);
+      const run = review.view?.data?.runs.find((r) => r.by === i.name)?.key;
+      return go({ place: "review", page: null, link: true }, () => {
+        const row = signedOut ? "status" : run;
+        setReviewTab(signedOut ? "setup" : "runs");
+        reviewSel.setSelected(row ?? null);
+        reviewSel.setChosen(!!row);
+        if (row) setMoved({ focus: narrow ? ".pane-details .pane-scroll" : rowSelector(`review/${row}`) });
+      }, from);
+    }
     if (i.place === "channels") return go({ place: "channels", page: null, link: true }, () => showChannel(i.host, i.name), from);
     go({ place: i.place, page: null, link: true }, () => {
       // A link to an item outside the machine filter clears it.
@@ -1332,6 +1355,19 @@ export default function App() {
     const still = acts.current === start || noFocus();
     setMoved({ text, focus: still ? (next ? rowSelector(next) : "[data-add-channel]") : undefined });
   };
+  /** A tab of Retro, or a link to one of its rows. */
+  const toReviewTab = (t: ReviewTab, row?: string, quiet?: boolean) => {
+    const asks = isDirty();
+    leave(() => {
+      setReviewTab(t);
+      reviewSel.scroll.current = 0;
+      reviewSel.setSelected(row ?? null);
+      reviewSel.setChosen(!!row);
+      if (quiet) return;
+      if (row) setMoved({ focus: narrow ? ".pane-details .pane-scroll" : rowSelector(`review/${row}`) });
+      else if (asks) setMoved({ focus: ".segments [aria-pressed=true]" });
+    });
+  };
   const setTab = (t: ChanTab) => {
     const asks = isDirty();
     leave(() => {
@@ -1425,8 +1461,10 @@ export default function App() {
     setMoved({ focus: narrow ? ".pane-details .pane-scroll" : rowSelector(`needs/${id}`) });
   };
   /** An approval notice leads to its item. Its message names the job (hub/src/api.rs). */
-  const waitingFor = (x: Note) => items.find((i) => (i.type === "approval" || i.type === "change") && i.host === x.m.name && x.n.message.includes(` ${i.name}. Open Jobs`));
-  const review = (x: Note, id: string) => go({ place: "needs", page: null, link: true }, () => showNeed(id), `note/${x.key}`);
+  const waitingFor = (x: Note) => items.find((i) => (i.type === "setup"
+    ? x.m.name === null && x.n.source === "lydrad" && x.n.title === "Setup waiting for approval"
+    : (i.type === "approval" || i.type === "change") && i.host === x.m.name && x.n.message.includes(` ${i.name}. Open Jobs`)));
+  const reviewNeed = (x: Note, id: string) => go({ place: "needs", page: null, link: true }, () => showNeed(id), `note/${x.key}`);
   const showJob = (host: string | null, name: string, from: string) =>
     go({ place: "jobs", page: null, link: true }, () => {
       unfilter(host);
@@ -1494,6 +1532,8 @@ export default function App() {
     if (kind === "sync") await refresh();
     else if (kind === "start") await refreshHub();
     else if (i.type === "launchd") await readAdopted();
+    // An approval changes settings, groups and channels under the window.
+    else if (i.type === "setup") await Promise.all([refreshHub(), review.refresh(), refresh(), api.getSettings().then(setSettings, () => {})]);
     else await readHost(i.host);
     // A failure was shown at once, and the owner may have pressed again since.
     if (!failed) put({ state: "done" });
@@ -1711,7 +1751,11 @@ export default function App() {
     && machines.every((m) => (m.state !== "online" && m.state !== "mismatch") || !!hub.notes[hostKey(m.name)]);
   const notesPanes = onNotes && !noNotes;
   const jobsPanes = onJobs && !noJobs && !noneHere;
-  const panes = accountsPanes || needsPanes || notesPanes || jobsPanes || chanPanes || onMachines;
+  const reviewPanes = onReview && hasPanes(review.view);
+  /** Never enabled: one screen with its button pinned under it. */
+  const reviewFirst = onReview && review.view?.state === "new";
+  const reviewTitle = reviewPanes ? reviewHead(review.view, reviewTab, reviewSel.selected) : null;
+  const panes = accountsPanes || needsPanes || notesPanes || jobsPanes || chanPanes || onMachines || reviewPanes;
   const backName = detailsOpen && editing && onJobs ? jobName : detailsOpen && editing && account ? shownName(account) : backTo ? (backTo.tab ? "Sources" : titleOf(backTo)) : onChans && tab === "sources" ? "Sources" : placeLabel(shownList ? place : "accounts");
   const openChan = chanSel.selected ? parseRow(chanSel.selected) : null;
   const openSrc = srcSel.selected ? parseRow(srcSel.selected) : null;
@@ -1725,7 +1769,9 @@ export default function App() {
   const openMach = machines.find((m) => machineRowId(m.name) === machSel.selected);
   // In one column the toolbar has no h1 over open details: their title is it.
   const Title = detailsOpen ? "h1" : "h2";
-  const head = onMachines
+  const head = onReview
+    ? reviewTitle && <Title id="pane-title" className="need-head">{reviewTitle}</Title>
+    : onMachines
     ? (addMach ? <>{formBack}<Title id="pane-title" className="need-head">{addMach.again ? `Add ${addMach.again.name} again` : "Add machine"}</Title></>
       : openMach && <Title id="pane-title" className="need-head">{hostLabel(openMach.name)}</Title>)
     : onChans && tab === "sources" ? openSrc && <Title id="pane-title" className="need-head mono"><Dotted id={openSrc.name} /></Title>
@@ -1940,7 +1986,7 @@ export default function App() {
           {layout !== "wide" && head && <div className="pane-head">{head}</div>}
           {note && (!narrow || notes.chosen) ? (
             <NoteDetails key={note.key} x={note} d={hub} onJob={(host, name) => showJob(host, name, `note/${note.key}`)}
-              onReview={waitingFor(note) ? () => review(note, waitingFor(note)!.id) : null}
+              onReview={waitingFor(note) ? () => reviewNeed(note, waitingFor(note)!.id) : null}
               onChangeWhere={(source, host) => toSource(host, source, `note/${note.key}`)}
               fails={[deleteFail(note.key), markFail(note.key)].flatMap((c) => failedOf(c) ?? [])} />
           ) : (
@@ -1989,7 +2035,7 @@ export default function App() {
               }}
               onChoose={() => setSheet(true)}
               onOpenMachines={() => openMachine(openJob.startsWith("job/") ? (openJob.split("/")[1] === "." ? null : openJob.split("/")[1]) : null, openJob)} onNotifications={(host, name) => showNotes(host, `job.${name}`, openJob)}
-              onAddChannel={(host) => addChannelFor(host, openJob)} />
+              onAddChannel={(host) => addChannelFor(host, openJob)} onReview={() => go({ place: "review", page: null, link: true }, () => {}, openJob)} onReviewChanged={review.refresh} />
           </>
         )
       }
@@ -2025,6 +2071,15 @@ export default function App() {
         </>
       }
     />
+  );
+
+  const reviewView = () => (
+    <Review view={review.view} error={review.error} refresh={review.refresh} say={say} tab={reviewTab} onTab={toReviewTab} selected={reviewSel.selected}
+      setSelected={(id) => { reviewSel.setSelected(id); reviewSel.setChosen(false); }} detailsOn={!narrow || reviewSel.chosen} narrow={narrow} open={detailsOpen} onSelect={select} onShow={show}
+      head={<>{detailsOpen && failLine}{layout !== "wide" && head && <div className="pane-head">{head}</div>}</>} foot={failLine}
+      hubCallout={<HubCallout d={hub} onChanged={() => { void refreshHub(); void review.refresh(); }} onOpen={() => openMachine(null)} />}
+      onMachine={() => openMachine(null)} onNotifications={() => showNotes(null, "job.retro", `review/schedule`)}
+      onAgents={() => goPage("settings", "cli")} />
   );
 
   const channelsView = () => {
@@ -2084,6 +2139,8 @@ export default function App() {
       </>
     );
     switch (place) {
+      case "review":
+        return reviewView();
       case "needs":
         return needsStates();
       case "notifications":
@@ -2232,9 +2289,9 @@ export default function App() {
           {chanPanes && !detailsOpen && machines.length > 1 && <JobsTools machines={machines} host={filter} onHost={setChanHost} />}
           {onAccounts && !detailsOpen && <AccountsMenu onRefresh={refreshAll} onRestartAll={mac ? onAskRestart : undefined} restarting={restartingAll} />}
         </PaneBar>
-        <div className={`content${panes ? " flush" : ""}`} id="panel" key={shownAt}>
-          {panes ? (
-            onMachines ? machinesView() : chanPanes ? channelsView() : jobsPanes ? jobsView() : notesPanes ? notesView() : needsPanes ? needsView() : accountPanes()
+        <div className={`content${panes || reviewFirst ? " flush" : ""}`} id="panel" key={shownAt}>
+          {reviewFirst ? reviewView() : panes ? (
+            onReview ? reviewView() : onMachines ? machinesView() : chanPanes ? channelsView() : jobsPanes ? jobsView() : notesPanes ? notesView() : needsPanes ? needsView() : accountPanes()
           ) : (
             <div className="column">
               {page && layout === "narrow" && <h1 className="page-title" tabIndex={-1}>{titleOf({ place, page })}</h1>}

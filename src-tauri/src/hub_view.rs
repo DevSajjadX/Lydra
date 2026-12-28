@@ -77,11 +77,25 @@ fn drive_path(path: &str) -> Option<&std::path::Path> {
 
 #[tauri::command]
 pub async fn hub(app: AppHandle, op: Op) -> Result<Value, String> {
-    imp::run(&app, op).await
+    let channels = matches!(op, Op::PutChannel { host: None, .. } | Op::DeleteChannel { host: None, .. });
+    let out = imp::run(&app, op).await;
+    if channels && out.is_ok() {
+        crate::setup::changed(&app);
+    }
+    out
 }
 
 fn settings_key(host: &Option<String>) -> String {
     host.clone().unwrap_or_else(|| LOCAL.into())
+}
+
+/// This computer's lydrad with the owner token, for the tools and setup.
+pub(crate) fn local_client() -> Result<hub::client::Client, String> {
+    imp::client(&None)
+}
+
+pub(crate) fn client_msg(e: &hub::client::ClientErr) -> String {
+    imp::msg(e)
 }
 
 mod imp {
@@ -102,7 +116,7 @@ mod imp {
         Store::new(root).map_err(|e| e.to_string())
     }
 
-    fn client(host: &Option<String>) -> Result<Client, String> {
+    pub(super) fn client(host: &Option<String>) -> Result<Client, String> {
         match host {
             None => Client::local(&local_store()?, &hub::client::Who::Owner).map_err(|e| msg(&e)),
             Some(name) => {
@@ -114,7 +128,7 @@ mod imp {
     }
 
     /// Window wording for a client error. The CLI keeps its own (`ClientErr` Display).
-    fn msg(e: &ClientErr) -> String {
+    pub(super) fn msg(e: &ClientErr) -> String {
         match e {
             ClientErr::Down => "The background hub isn't running.".into(),
             ClientErr::Pin => "The machine presented a different certificate. Lydra stopped talking to it.".into(),

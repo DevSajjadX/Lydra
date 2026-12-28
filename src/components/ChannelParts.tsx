@@ -5,6 +5,7 @@ import { PlaceLink } from "./Facts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sourceOf, type HubData } from "../useHub";
 import type { DependencyList, ReactNode } from "react";
+import choices from "../choices.json";
 import { hostKey } from "../hub";
 import type { ChannelKind, ChannelLevel, ChannelReach, HubSource } from "../types";
 
@@ -15,10 +16,10 @@ export const Sub = ({ parts }: { parts: ReactNode[] }) => (
 );
 
 export const KIND_LABEL: Record<ChannelKind, string> = { desktop: "Desktop", telegram: "Telegram", webhook: "Webhook" };
-export const REACH_TEXT: Record<ChannelReach, string> = { all: "Every source", none: "Only sources I turn on" };
+export const REACH_TEXT: Record<ChannelReach, string> = choices.reach;
 /** The first letter lowercased, for a reason that follows another word ("Skipped · every source"). */
 export const lcFirst = (t: string) => t.replace(/^./, (x) => x.toLowerCase());
-export const LEVEL_TEXT: Record<ChannelLevel, string> = { all: "Everything", warn: "Warnings and errors", error: "Errors only" };
+export const LEVEL_TEXT: Record<ChannelLevel, string> = choices.level;
 /** A level filter as the short reason a notice was held back. */
 export const LEVEL_REASON: Record<ChannelLevel, string> = { all: "everything", warn: "warnings and errors only", error: "errors only" };
 

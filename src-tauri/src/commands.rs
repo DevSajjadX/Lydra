@@ -159,6 +159,7 @@ pub fn update_settings(
         // Switching the Dock policy drops focus: bring the window back so the tray icon stays reachable.
         crate::tray::show_main(&app);
     }
+    crate::setup::changed(&app);
     Ok(saved)
 }
 
@@ -329,6 +330,7 @@ pub fn add_account(app: AppHandle, state: State<AppState>, name: String) -> Resu
         .unwrap_or_else(|e| e.into_inner());
     crate::claude::manage::add_account(&state.accounts_path, &state.accounts_dir, &name)?;
     crate::tray::refresh(&app);
+    crate::setup::changed(&app);
     Ok(())
 }
 
@@ -340,21 +342,27 @@ pub fn set_account_group(
     id: String,
     group: Option<String>,
 ) -> Result<crate::claude::accounts::Account, String> {
-    let account = {
+    move_accounts(&app, &state, &[(id, group)])?.pop().ok_or_else(|| "Nothing to move.".into())
+}
+
+/// All moves in one save, then one sync pass.
+pub fn move_accounts(app: &AppHandle, state: &AppState, moves: &[(String, Option<String>)]) -> Result<Vec<Account>, String> {
+    let moved = {
         let _one_writer = state
             .accounts_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        crate::claude::manage::set_group(&state.accounts_path, &id, group.as_deref())?
+        crate::claude::manage::set_groups(&state.accounts_path, moves)?
     };
     state.request_sync();
-    crate::tray::refresh(&app);
-    Ok(account)
+    crate::tray::refresh(app);
+    crate::setup::changed(app);
+    Ok(moved)
 }
 
 /// Turns environment sync on or off for one sync group.
 #[tauri::command(async)]
-pub fn set_group_environments(state: State<AppState>, group: String, on: bool) -> Result<(), String> {
+pub fn set_group_environments(app: AppHandle, state: State<AppState>, group: String, on: bool) -> Result<(), String> {
     let key = crate::claude::accounts::group_key(&group);
     state.edit_settings(|s| {
         s.environment_groups.retain(|k| *k != key);
@@ -363,6 +371,7 @@ pub fn set_group_environments(state: State<AppState>, group: String, on: bool) -
         }
     })?;
     state.request_sync();
+    crate::setup::changed(&app);
     Ok(())
 }
 
@@ -401,6 +410,7 @@ pub fn rename_group(app: AppHandle, state: State<AppState>, from: String, to: St
     }
     state.request_sync();
     crate::tray::refresh(&app);
+    crate::setup::changed(&app);
     Ok(())
 }
 
@@ -421,6 +431,7 @@ pub fn remove_account(app: AppHandle, state: State<AppState>, id: String, trash_
         &crate::claude::process::SysinfoSource,
     )?;
     crate::tray::refresh(&app);
+    crate::setup::changed(&app);
     Ok(())
 }
 

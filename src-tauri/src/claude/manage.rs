@@ -132,6 +132,10 @@ pub fn validate_group(s: &str, existing: &[Account]) -> Result<Option<String>, S
         return Err("Use letters, numbers and spaces.".into());
     }
     let key = accounts::group_key(s);
+    let none = crate::choices::word("/words/notSynced");
+    if key == accounts::group_key(none) {
+        return Err(format!("{none} means no group. Choose another name."));
+    }
     let known = existing
         .iter()
         .filter_map(|a| a.group.as_deref())
@@ -141,14 +145,27 @@ pub fn validate_group(s: &str, existing: &[Account]) -> Result<Option<String>, S
 
 /// Sets or clears an account's sync group and saves.
 pub fn set_group(accounts_path: &Path, id: &str, group: Option<&str>) -> Result<Account, String> {
+    set_groups(accounts_path, &[(id.to_string(), group.map(String::from))])?.pop().ok_or_else(|| "Nothing to move.".into())
+}
+
+/// Moves several accounts in one save, so no sync pass ever sees a half-done swap. One bad move writes nothing.
+/// Returns the moved accounts.
+pub fn set_groups(accounts_path: &Path, moves: &[(String, Option<String>)]) -> Result<Vec<Account>, String> {
     let mut list = accounts::load(accounts_path).map_err(|e| e.to_string())?;
-    let at = list
-        .iter()
-        .position(|a| a.id == id)
-        .ok_or_else(|| format!("Unknown account {id:?}."))?;
-    list[at].group = validate_group(group.unwrap_or(""), &list)?;
+    // The spellings of the groups as they were: one that is empty between two moves keeps its own.
+    let before = list.clone();
+    let mut moved = vec![];
+    for (id, group) in moves {
+        let at = list
+            .iter()
+            .position(|a| a.id == *id)
+            .ok_or_else(|| format!("Unknown account {id:?}."))?;
+        let known: Vec<Account> = before.iter().chain(&list).cloned().collect();
+        list[at].group = validate_group(group.as_deref().unwrap_or(""), &known)?;
+        moved.push(at);
+    }
     accounts::save(accounts_path, &list).map_err(|e| e.to_string())?;
-    Ok(list[at].clone())
+    Ok(moved.into_iter().map(|at| list[at].clone()).collect())
 }
 
 /// Renames a sync group on every account that has it and saves. Returns the stored name.
@@ -413,6 +430,18 @@ mod tests {
         assert_eq!(validate_group(" WORK", &g), Ok(Some("Work".into())));
         assert!(validate_group(&"x".repeat(33), &g).is_err());
         assert!(validate_group("a\nb", &g).is_err());
+        assert!(validate_group(" not SYNCED ", &g).is_err());
+        // Several moves are one save: a swap lands whole, and one bad move writes nothing.
+        let t = tmp();
+        let p = t.path().join("accounts.json");
+        let in_group = |id: &str, g: &str| Account { group: Some(g.into()), ..acct(id, id, &t.path().join(id)) };
+        accounts::save(&p, &[in_group("a", "Work"), in_group("b", "Home")]).unwrap();
+        let to = |id: &str, g: &str| (id.to_string(), Some(g.to_string()));
+        assert!(set_groups(&p, &[to("a", "Home"), to("gone", "Work")]).is_err());
+        assert_eq!(accounts::load(&p).unwrap()[0].group.as_deref(), Some("Work"));
+        set_groups(&p, &[to("a", "home"), to("b", "work")]).unwrap();
+        let got: Vec<_> = accounts::load(&p).unwrap().into_iter().filter_map(|a| a.group).collect();
+        assert_eq!(got, ["Home", "Work"]);
         // A rename reaches every member, may change only the case, and never merges into another group.
         let t = tmp();
         let p = t.path().join("accounts.json");
