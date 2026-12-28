@@ -11,8 +11,8 @@
       "description": "Pill band above the prompt: 5h/7d limits, tokens, context, compactions, agent time, cost, tests"
     },
     {
-      "name": "lydra-review",
-      "source": "./tools/lydra-review",
+      "name": "retro",
+      "source": "./tools/retro",
       "description": "Looks back at the session and suggests up to three changes to your rules. Nothing changes until you say yes"
     }
   ]

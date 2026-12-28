@@ -1,0 +1,9 @@
+{
+  "name": "retro",
+  "version": "1.1.0",
+  "description": "Reviews past sessions and suggests changes to your rules. Nothing changes until you say yes",
+  "author": {
+    "name": "Esi-Abolfazl"
+  },
+  "repository": "https://github.com/Esi-Abolfazl/Lydra"
+}

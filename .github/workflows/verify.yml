@@ -51,7 +51,7 @@ jobs:
       - if: matrix.os == 'macos-latest'
         run: pnpm test:ui
 
-  # Lydra Band's scan runs on the user's macOS awk, dd and od, and Lydra Review's automation is macOS only.
+  # Lydra Band's scan runs on the user's macOS awk, dd and od, and Retro's automation is macOS only.
   tools:
     runs-on: macos-latest
     steps:
@@ -67,7 +67,7 @@ jobs:
       - run: node --experimental-strip-types tools/lydra-band/bench/turns.mjs
       - run: node --experimental-strip-types tools/lydra-band/bench/models.mjs
       - run: node --experimental-strip-types tools/lydra-band/bench/lydra.mjs
-      - run: uv run --script tools/lydra-review-automation/retro.py --self-test
+      - run: uv run --script tools/retro-automation/retro.py --self-test
 
   # Native runners, no QEMU: an emulated arm64 or amd64 Rust build takes far longer (probe P0.7).
   image:

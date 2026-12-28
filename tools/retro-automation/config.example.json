@@ -1,0 +1,11 @@
+{
+  "rule_files": ["~/.claude/CLAUDE.md"],
+  "agent_globs": ["~/.claude/agents/*.md"],
+  "skill_roots": ["~/.claude/skills"],
+  "exclude_roots": ["~/.agents/skills"],
+  "work_roots": [],
+  "limits": {"dailyCalls": 15, "dailyProposals": 3, "weeklyProposals": 3, "notesProposals": 5, "rulesProposals": 3},
+  "notices": true,
+  "claude": {"on": true, "model": "opus", "effort": "medium"},
+  "chatgpt": {"on": false, "model": "sol", "effort": "medium"}
+}

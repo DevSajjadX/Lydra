@@ -7,8 +7,8 @@ tools: Read, Edit, Write, Bash
 omitClaudeMd: true
 ---
 
-Follow ~/.claude/skills/retro/reviewer.md, in review or apply mode as the
-caller says.
+Follow the retro skill's reviewer.md, in review or apply mode as the
+caller says. The caller gives its path.
 
 You start without the user's rules. First read ~/.claude/CLAUDE.md and each
 file it imports (a line that starts with @). They hold the standing rules

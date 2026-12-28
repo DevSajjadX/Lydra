@@ -1,7 +1,0 @@
-{
-  "rule_files": ["~/.claude/CLAUDE.md"],
-  "agent_globs": ["~/.claude/agents/*.md"],
-  "skill_roots": ["~/.claude/skills"],
-  "exclude_roots": ["~/.agents/skills"],
-  "work_roots": []
-}

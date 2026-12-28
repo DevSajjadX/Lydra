@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$HOME/Library/Application Support/io.github.esi-abolfazl.lydra/tools/retro.sh\"; [ -x \"$f\" ] || exit 0; exec \"$f\" --notice",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

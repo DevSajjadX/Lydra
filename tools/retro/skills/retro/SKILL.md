@@ -37,7 +37,7 @@ Pick the target by where the rule must load. A lesson that holds in any project 
 
 ## 3. Review before showing
 
-Hand the candidates, the session moments or the rule text behind them and the target files' paths to a fresh reviewer subagent following [reviewer.md](reviewer.md) in review mode. Use the user's own reviewer agent when they have one (for example a `retro-reviewer` agent), else a read-only subagent on a strong model. With no subagents available, run reviewer.md's review checklist yourself before showing anything.
+Hand the candidates, the session moments or the rule text behind them and the target files' paths to a fresh reviewer subagent following [reviewer.md](reviewer.md) in review mode. Give it the full path of that file. Use the user's own reviewer agent when they have one (for example a `retro-reviewer` agent), else a read-only subagent on a strong model. With no subagents available, run reviewer.md's review checklist yourself before showing anything.
 
 Show only the proposals that survive, with the reviewer's revisions, each as its own fenced code block of exactly this shape, so the proposal renders as a box (not as chat text):
 
