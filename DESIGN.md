@@ -132,6 +132,9 @@ start with the same state, with its icon.
 A change shows as red and green boxes of what was really written; raw lines open with one press (`WrittenChange`). Text the owner decides on
 or that was written keeps every character: code marks are dimmed, never hidden.
 
+**The One Emphasis Rule.** Color is the emphasis. Colored text has the normal weight, the small size and a thin icon,
+in a list and in the details. Only names and titles are bold, and they have no color.
+
 **The Own List Rule.** Things with a different purpose (waiting and saved) get their own tab or list, never one list with a heading halfway.
 
 **The Saffron Rule.** Saffron is only ever a fill. It is never text, a thin line, a badge or a warning.

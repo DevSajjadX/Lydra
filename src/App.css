@@ -23,7 +23,7 @@ button, input, select { font: inherit; color: inherit; }
 .side.rail { width: 84px; }
 .rail .side-top { justify-content: center; }
 .rail .brand-mark { width: 34px; height: 30px; }
-.mac .rail .side-top { height: calc(var(--bar-h) + 34px); align-items: flex-end; padding-bottom: var(--s1); }
+.mac .rail .side-top { height: calc(var(--bar-h) + 34px); align-items: flex-end; padding-bottom: var(--s3); }
 .side.rail nav { align-items: center; gap: var(--s1); padding-top: 6px; }
 .rail .place { position: relative; justify-content: center; width: 44px; height: max(38px, 1.6em); padding: 0; border-radius: 8px; }
 .rail .place > svg { width: 19px; height: 19px; }
@@ -480,8 +480,8 @@ button.fact { cursor: pointer; }
 .limit .pct { grid-area: 1 / 2; text-align: right; font-weight: 650; }
 .limit .sub { grid-column: 1 / -1; font-size: var(--fs-small); color: var(--dim); display: flex; align-items: center; gap: 6px; }
 .limit .pace { color: var(--warn-text); }
-.pct.warn { color: var(--warn-text); font-weight: 600; }
-.pct.hot { color: var(--hot); font-weight: 700; }
+.pct.warn { color: var(--warn-text); }
+.pct.hot { color: var(--hot); }
 .meter { position: relative; height: 12px; display: flex; align-items: center; }
 .limit .meter { grid-column: 1 / -1; }
 .meter.thin { height: 4px; }
@@ -953,9 +953,9 @@ button.fact:active { background: color-mix(in srgb, var(--ink) 8%, transparent);
 .details .look-title { font-size: var(--fs-body); margin: 0; }
 .look { padding: 8px 12px; overflow-wrap: anywhere; }
 .look > .marks { margin-top: 2px; }
-.details > .marks, .status-line > .marks { font-size: var(--fs-body); }
-.mark { display: inline-flex; align-items: flex-start; gap: 4px; min-width: 0; font-weight: 500; }
-.mark > svg { flex: none; margin-top: calc((1lh - 14px) / 2); }
+.mark { display: inline-flex; align-items: flex-start; gap: 4px; min-width: 0; font-size: var(--fs-small); font-weight: 400; }
+/* A 1.2px line, as thin as the text beside it. */
+.mark > svg { flex: none; width: 13px; height: 13px; stroke-width: 2.2; margin-top: calc((1lh - 13px) / 2); }
 .t-red { color: var(--t-red); } .t-amber { color: var(--t-amber); } .t-green { color: var(--t-green); } .t-blue { color: var(--t-blue); }
 .t-violet { color: var(--t-violet); } .t-pink { color: var(--t-pink); } .t-rose { color: var(--t-rose); } .t-dim { color: var(--dim); } .t-ink { color: var(--text); }
 .t-file, .details code, .lrow code { color: var(--t-file); }
@@ -974,8 +974,8 @@ button.fact:active { background: color-mix(in srgb, var(--ink) 8%, transparent);
 .folds { display: grid; gap: var(--s2); justify-items: start; }
 .folds > .run-box, .folds > .change { justify-self: stretch; }
 .change-said { display: block; font-size: var(--fs-tag); font-weight: 650; color: var(--dim); }
-.change-old > .change-said { color: var(--t-red); }
-.change-new > .change-said { color: var(--t-green); }
+.change-old > .change-said { color: var(--t-red); font-weight: 400; }
+.change-new > .change-said { color: var(--t-green); font-weight: 400; }
 .where { display: flex; gap: 6px; align-items: baseline; }
 .where > svg { flex: none; color: var(--t-file); align-self: flex-start; margin-top: 2px; }
 .answer { display: flex; gap: var(--s2); padding: var(--s2) 10px; border-radius: var(--btn-radius); background: color-mix(in srgb, currentColor 12%, transparent); }
