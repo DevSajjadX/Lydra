@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as api from "../api";
 import { cmdText, dayStrip, envName, hostKey, hostLabel, lastRunText, launchdScheduleText, nextRunText, scheduleShort, scheduleText, timeText, timeoutText } from "../hub";
-import type { AdoptedJob, HubJob, LogTimeFormat, Machine } from "../types";
+import type { AdoptedJob, HubJob, LogTimeFormat, Machine, ReviewMode } from "../types";
 import type { HubData } from "../useHub";
 import { JobNotifications } from "./ChannelParts";
 import { CmdText } from "./CmdText";
@@ -14,6 +14,8 @@ import { ApprovalBody, CLAIMS_NOTE, ChangeBody, Changed, RunOutput, Since, Stale
 import { decsOf, jobDecs, jobRows, jobTarget, launchdTarget, rowName, ResultMark, StateMark, When, type JobRow } from "./Jobs";
 import Menu, { MenuItem } from "./Menu";
 import type { DecisionKind, Owned } from "./NeedsDetails";
+import { JOB } from "./reviewText";
+import { Strip } from "./Strip";
 import { Pane } from "./TwoPane";
 import { nudge } from "./motion";
 import { useSettled } from "./useSettled";
@@ -58,28 +60,10 @@ function Guarded({ state, label, off, wait, onPress }: { state: string; label: s
   return <button type="button" className="btn" disabled={off} aria-disabled={wait || undefined} data-busy={(wait && label.endsWith("…")) || undefined} onClick={(e) => { if (!wait && settled(e)) onPress(); }}>{label}</button>;
 }
 
-/** Today as a bar: runs that happened, colored by result (dots are manual runs), earlier planned runs with no record in gray, the planned runs still to come, and now. */
-function DayStrip({ j }: { j: HubJob }) {
-  const { marks, now, dense } = dayStrip(j);
-  const pct = (f: number) => `${(f * 100).toFixed(2)}%`;
-  const ran = marks.filter((x) => x.kind !== "plan" && x.kind !== "unknown").length;
-  const unknown = marks.filter((x) => x.kind === "unknown").length;
-  const failed = marks.filter((x) => x.kind === "failed").length;
-  return (
-    <section aria-label="Today">
-      <h3>Today</h3>
-      <div className="strip">
-        <div className={`strip-bar${dense ? " dense" : ""}`} role="img" aria-label={`Today: ${ran} run${ran === 1 ? "" : "s"} so far${failed ? `, ${failed} failed` : ""}${unknown ? `, ${unknown} earlier with no record` : ""}`}>
-          {marks.map((x, i) => <span key={i} className={`${x.manual ? "sm" : "st"} ${x.kind}`} style={{ left: pct(x.at) }} />)}
-          <span className="snow" style={{ left: pct(now) }} />
-        </div>
-        <div className="strip-ax" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
-      </div>
-      {/* The count in words, only when a color in the strip says something went wrong. The strip's name has it already. */}
-      {failed > 0 && <p className="dim small" aria-hidden="true">{ran} run{ran === 1 ? "" : "s"}, {failed} failed</p>}
-    </section>
-  );
-}
+/** Today as a bar: runs that happened (dots are manual runs), earlier planned runs with no record in gray, and the planned runs still to come. */
+const DayStrip = ({ j }: { j: HubJob }) => (
+  <Strip title="Today" {...dayStrip(j)} axis={<div className="strip-ax" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>} />
+);
 
 const errorsOf = (mine: Owned[]) => mine.flatMap((x) => (x.error ? [<p key={x.error} className="hot-text" role="alert">{x.error}</p>] : []));
 const noteOf = (parts: ReactNode[]) => (parts.some(Boolean) ? <>{parts}</> : undefined);
@@ -112,9 +96,10 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, dismissed, onRestore
   }, [confirm]);
 
   const name = j.job.name;
-  /** Retro's own job: its schedule and its removal are handled there. */
+  /** One of Retro's own jobs: its schedule and its removal are handled there. */
   const [program, flag, ...extra] = j.job.cmd;
-  const managed = m.name === null && name === "retro" && j.job.state !== "pending" && !!program?.endsWith("/tools/retro.sh") && flag === "--job" && !extra.length;
+  const mode = (Object.keys(JOB) as ReviewMode[]).find((x) => JOB[x] === name);
+  const managed = m.name === null && !!mode && j.job.state !== "pending" && !!program?.endsWith("/tools/retro.sh") && flag === "--job" && (extra.length ? extra.join() === mode : mode === "daily");
   const k = hostKey(m.name);
   const mine = decsOf(decs, row);
   const busy = mine.find((x) => x.state === "busy")?.kind;
@@ -129,9 +114,20 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, dismissed, onRestore
   const spec = r.shown.job;
 
   const decide = (kind: DecisionKind, run: () => Promise<unknown>) => onDecide(jobTarget(kind, m.name, name), kind, run);
+  /** The first review that comes on, and the last one that goes off, switch Retro with its Claude plugin. Enable turns on
+   *  this review only: the button names no other one, and each uses the plan. */
+  const setReview = async (act: "enable" | "disable") => {
+    const others = (d.jobs[hostKey(null)] ?? []).some((x) => x.job.name !== name && Object.values(JOB).includes(x.job.name) && x.job.state === "enabled");
+    const one = extra.length > 0;
+    if (one && others) return api.review({ op: "review", mode: mode!, on: act === "enable" });
+    if (!one || act === "disable") return api.review({ op: act });
+    const only = Object.fromEntries((Object.keys(JOB) as ReviewMode[]).map((x) => [x, x === mode]));
+    return api.review({ op: "enable", patch: { reviews: only } });
+  };
   const jobAct = (act: api.JobAct, specHash?: string | null) => decide(act, () => {
-    // Retro's on and off also switches its Claude plugin.
-    if (managed && (act === "enable" || act === "disable")) return api.review({ op: act }).finally(() => onReviewChanged?.());
+    if (managed && (act === "enable" || act === "disable")) return setReview(act).finally(() => onReviewChanged?.());
+    // By hand it runs also when it already ran today.
+    if (managed && act === "run") return api.review({ op: "run", mode: mode! });
     return specHash === undefined ? api.hubJobAct(m.name, name, act) : api.hubJobAct(m.name, name, act, specHash);
   });
   const changeAct = (act: "approve" | "dismiss") => decide(act === "approve" ? "approveChange" : "dismiss", () => api.hubChangeAct(m.name, name, act, change!.hash));

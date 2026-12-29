@@ -1,12 +1,12 @@
 // What needs the owner now, computed from live state and never from unread notifications.
-import { BRANDS, brandsOn, troubles, WHO } from "./components/reviewText";
+import { BRANDS, brandsOn, JOB, lastOf, REVIEW, runSentence, troubles, WHO } from "./components/reviewText";
 import { setupTitle } from "./components/setupText";
 import { claimText, lastRunText, hostKey, hostLabel, newerApi } from "./hub";
 import { thisComputer } from "./system";
 import { shownName } from "./format";
 import { errorText } from "./components/ChannelParts";
 import { sameFailure, type DismissedJobs } from "./useDismissedJobs";
-import type { ChannelResult, ChannelSummary, HubJob, MachinesView, ReviewView, SetupView, StatusPayload } from "./types";
+import type { ChannelResult, ChannelSummary, HubJob, MachinesView, ReviewMode, ReviewView, SetupView, StatusPayload } from "./types";
 
 export type ItemPlace = "accounts" | "jobs" | "channels" | "machines" | "review" | "settings";
 
@@ -24,6 +24,8 @@ export interface NeedsItem {
   head: string;
   /** What the details say, where the item knows it better than its type does. */
   body?: string;
+  /** The review its button opens, in words. */
+  opens?: string;
   /** The machine when it is not this Mac, the machine's own name, or an account ID. */
   host: string | null;
   name: string;
@@ -87,7 +89,8 @@ export function needsYou(s: {
     for (const by of BRANDS) {
       const { name, command } = WHO[by];
       const t = stuck.find((x) => x.by === by);
-      const lastFailed = (review.data?.config[by].on ?? by === "claude") && review.data?.runs.find((r) => r.by === by)?.result === "failed";
+      const newest = (review.data?.config[by].on ?? by === "claude") ? review.data?.runs.find((r) => r.by === by) : undefined;
+      const lastFailed = newest?.result === "failed" ? newest : null;
       if (!t && !lastFailed) continue;
       reviewFailed = true;
       if (t?.signedOut) {
@@ -98,11 +101,21 @@ export function needsYou(s: {
         add("review", "review", null, by, `Retro: ${t.problem}`, `Retro can't review ${name} sessions`);
         out[out.length - 1].body = t.problem ?? undefined;
       }
-      else add("review", "review", null, by, `Retro: the last ${both ? `${name} ` : ""}review failed`);
+      else if (lastFailed) {
+        add("review", "review", null, by, `Retro: ${both ? `${name}'s` : "the"} ${REVIEW[lastFailed.mode].toLowerCase()} failed`);
+        out[out.length - 1].body = runSentence(lastFailed);
+        out[out.length - 1].opens = REVIEW[lastFailed.mode].toLowerCase();
+      }
     }
   }
 
-  const failed = allJobs.filter((x) => x.j.job.state === "enabled" && lastRunText(x.j, now)?.failed && !(reviewFailed && x.host === null && x.j.job.name === "retro")
+  // The next daily review runs a failed one again, so the job's own last exit can be out of date.
+  const healed = (x: { host: string | null; j: HubJob }) => {
+    const mode = x.host === null && (Object.keys(JOB) as ReviewMode[]).find((m) => JOB[m] === x.j.job.name);
+    const last = mode && lastOf(mode, review?.data?.runs ?? []);
+    return !!last && last.result !== "failed" && Date.parse(last.startedAt) >= Date.parse(x.j.run.lastRunAt ?? "");
+  };
+  const failed = allJobs.filter((x) => x.j.job.state === "enabled" && lastRunText(x.j, now)?.failed && !(reviewFailed && x.host === null && Object.values(JOB).includes(x.j.job.name)) && !healed(x)
     && !sameFailure(x.j, dismissed?.[`job/${hostKey(x.host)}/${x.j.job.name}`]));
   for (const { host, j } of newestFirst(failed, (x) => x.j.run.lastRunAt ?? "")) {
     // A rerun sets `lastRunAt` at its start and `lastExit` only at its end, so the pair is not one run.

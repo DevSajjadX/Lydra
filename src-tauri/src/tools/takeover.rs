@@ -1,6 +1,6 @@
 //! An automation installed before Lydra: how to see it (plan D2) and how to take it over (D5). Its folder, state and
 //! code are never deleted.
-use super::review::{self, hub_msg, Hub, JOB};
+use super::review::{self, hub_msg, Hub};
 use super::{claude_cli, codex_cli, plugin, Ctx};
 use fs2::FileExt;
 use serde_json::{json, Value};
@@ -268,8 +268,7 @@ async fn retire<H: Hub>(ctx: &Ctx, hub: &H, old: &Older) -> Result<(), String> {
 pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>) -> Result<(), String> {
     let list = || async { review::jobs(hub).await.map_err(|e| hub_msg(&e)) };
     let jobs = list().await?;
-    let job = review::ours(ctx, &jobs)?;
-    let was_enabled = job.is_some_and(|j| j["job"]["state"] == "enabled");
+    let own = review::ours(ctx, &jobs)?;
     let old = find(ctx, &jobs).await?.ok_or("There is no older Retro on this computer.")?;
     let folder = old.folder.clone().ok_or("Lydra can't find the old automation's folder.")?;
     let running = |jobs: &[Value]| jobs.iter().any(|e| e["running"] == true && old.jobs.iter().any(|n| e["job"]["name"] == n.as_str()));
@@ -316,21 +315,12 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>) -> Result<()
         // ChatGPT only with its command here, as `older.chatgpt` of the view tells the window before the click.
         let chatgpt = codex_cli::link(ctx).is_some();
         review::set(ctx, &json!({ "claude": { "on": true }, "chatgpt": { "on": chatgpt }, "limits": old_limits(&folder) })).await?;
-        review::turn_on(ctx, hub, claude, job, None).await
+        let data = review::script(ctx, &["--view"], None, None).await?;
+        review::turn_on(ctx, hub, claude, &own, &data, None).await
     }
     .await;
     if let Err(e) = done {
-        // Lydra's job goes first, so two never run.
-        let path = format!("/v1/jobs/{JOB}");
-        match job {
-            None => {
-                let _ = hub.call("DELETE", &path, Value::Null).await;
-            }
-            Some(_) if !was_enabled => {
-                let _ = hub.call("POST", &format!("{path}/disable"), json!({})).await;
-            }
-            Some(_) => {}
-        }
+        // Lydra's own jobs are off again: `turn_on`, the last step, takes them back itself.
         if let (false, Some(c)) = (plugin_was_on, claude) {
             let _ = plugin::off(ctx, c).await;
         }
@@ -399,18 +389,7 @@ mod tests {
         let claude = root.join("claude");
         std::fs::write(&claude, format!("#!/bin/sh\necho \"$*\" >> '{}/calls'\n[ \"$2\" = list ] && echo '[]'\nexit 0\n", root.display())).unwrap();
         std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let ctx = Ctx {
-            tools: tools.clone(),
-            home: home.clone(),
-            claude_config: home.join(".claude"),
-            desktop: home.join("desktop"),
-            launchctl: "/usr/bin/false".into(),
-            system_claude: false,
-            forbidden: None,
-            source: super::super::fetch::Source { base: String::new(), key: String::new() },
-            app: semver::Version::new(1, 0, 0),
-            log: Box::new(|_| {}),
-        };
+        let ctx = Ctx::test(root);
         let script = old.join("retro.py").display().to_string();
         let stand = Stand { jobs: Mutex::new(vec![json!({ "job": { "name": "retro-automation", "state": "enabled", "cmd": [script] }, "running": false })]) };
 

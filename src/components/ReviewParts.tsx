@@ -31,7 +31,7 @@ export function useAct({ refresh, say }: ReviewActions) {
     }
   };
   const run = async (op: ReviewOp, said?: string): Promise<string | null> => {
-    if (op.op === "set") {
+    if (op.op === "set" || op.op === "review") {
       setError(null);
       const mine = sets.then(() => send(op, said));
       sets = mine;

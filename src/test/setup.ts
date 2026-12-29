@@ -7,7 +7,7 @@ afterEach(cleanup);
 // Tauri runtime APIs are not available in jsdom.
 // `review` answers as on a system without Retro.
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(async (cmd: string) => (cmd === "review" ? { state: "unsupported", problem: null, version: null, time: null, nextRunAt: null, brands: null, older: null, data: null } : null)),
+  invoke: vi.fn(async (cmd: string) => (cmd === "review" ? { state: "unsupported", problem: null, version: null, time: null, nextRunAt: null, reviews: null, brands: null, older: null, data: null } : null)),
 }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
 

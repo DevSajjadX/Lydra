@@ -1225,12 +1225,12 @@ export default function App() {
     // A setup request names no row: its place opens as it is, Retro on Setup.
     if (i.type === "setup") return go({ place: i.place, page: null, tab: i.place === "channels" ? lastTab.current : undefined, link: true }, () => { if (i.place === "review") setReviewTab("setup"); }, from);
     if (i.place === "review") {
-      // A failed run is in Runs; a sign-out or a brand's problem is told in Setup.
+      // A failed run is on the page of its review; a sign-out or a brand's problem is told in Setup.
       const signedOut = !!review.view && troubles(review.view).some((t) => t.by === i.name);
-      const run = review.view?.data?.runs.find((r) => r.by === i.name)?.key;
+      const run = review.view?.data?.runs.find((r) => r.by === i.name)?.mode;
       return go({ place: "review", page: null, link: true }, () => {
         const row = signedOut ? "status" : run;
-        setReviewTab(signedOut ? "setup" : "runs");
+        setReviewTab(signedOut ? "setup" : "reviews");
         reviewSel.setSelected(row ?? null);
         reviewSel.setChosen(!!row);
         if (row) setMoved({ focus: narrow ? ".pane-details .pane-scroll" : rowSelector(`review/${row}`) });
@@ -2101,7 +2101,7 @@ export default function App() {
       setSelected={(id) => { reviewSel.setSelected(id); reviewSel.setChosen(false); }} detailsOn={!narrow || reviewSel.chosen} picked={reviewSel.chosen} onEngaged={() => reviewSel.setChosen(true)} narrow={narrow} open={detailsOpen} onSelect={select} onShow={show}
       head={<>{detailsOpen && failLine}{layout !== "wide" && head && <div className="pane-head">{head}</div>}</>} foot={failLine}
       hubCallout={<HubCallout d={hub} onChanged={() => { void refreshHub(); void review.refresh(); }} onOpen={() => openMachine(null)} />}
-      onMachine={() => openMachine(null)} onNotifications={() => showNotes(null, "job.retro", `review/schedule`)}
+      onMachine={() => openMachine(null)} onNotifications={(job, mode) => showNotes(null, `job.${job}`, `review/${mode}`)}
       onAgents={() => goPage("settings", "cli")} />
   );
 

@@ -109,9 +109,11 @@ Retro and Jobs. Each kind of fact, with its color, its icon (`icons.tsx`) and it
 | Fact | Value: color, icon |
 | --- | --- |
 | Job state | Needs approval, Change waiting, Not loaded: amber, circle with "!" · Running: blue, play · ok: green, check · failed: red, x · stopped: amber, stop · Disabled: gray, pause · never ran: gray, dashed circle |
+| Review state | On: green, power · Running: blue, play · Waiting, last run skipped, Not run yet: gray, dashed circle · Off, Disabled: gray, pause · Needs a folder, Needs Claude: amber, circle with "!" · Can't run: red, x · Last run worked: green, check |
+| Run in a bar | worked: green tick · failed: tall red tick · stopped: amber square · skipped: hollow box · planned: short gray tick. The count stands under the bar in words |
 | Answer | Applied: green, check · Edited and applied: blue, pencil · Dismissed: rose, ban · Undone: amber, back arrow |
 | Level | High: red, two arrows up · Medium: amber, equals · Low: gray, arrow down |
-| Review type | Daily: blue, one day · Weekly: violet, week · Monthly: pink, month · Notes: pink, notebook |
+| Review type | Daily: blue, one day · Weekly: violet, week · Monthly: pink, month · Checkup: amber, folder with a lens · Notes: pink, notebook |
 | Past run | proposals or nothing to change: green, check · Failed: red, x · Skipped: gray, dashed circle · Stopped: amber, stop · Proposal limit, Call limit: amber, gauge |
 | When | violet, clock |
 | File or path | teal, page, mono font |
@@ -181,7 +183,7 @@ Controls have a 6px radius, rows 8px, boxes 10px. A list inside details sits in 
 between its rows.
 
 Small radii: 4px for tags, inline code and focus rings around text; half the height for tracks and switches; 1 to
-3px for ticks and the day strip.
+3px for ticks and the strips (`Strip.tsx`): a job's day, and the week, month or year of a review.
 
 ## Motion
 

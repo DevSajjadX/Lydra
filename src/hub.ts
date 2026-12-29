@@ -135,9 +135,16 @@ const everyText = (every: string) =>
 export const launchdScheduleText = (s: string) =>
   claimText(s.replace(/^every (\d+) ?(h|min|s)\b/i, (_, n: string, u: string) => everyText(n + (u === "min" ? "m" : u))));
 
+/** "on the 1st", "on the 1st and 15th" */
+export const monthDaysText = (days: number[]) => {
+  const nth = days.map((d) => `${d}${d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"}`);
+  return `on the ${nth.length > 1 ? `${nth.slice(0, -1).join(", ")} and ${nth[nth.length - 1]}` : nth[0]}`;
+};
+
 export function scheduleText(s: HubJob["job"]["schedule"]): string {
   if (s.every) return everyText(s.every);
   const at = (s.at ?? []).join(", ");
+  if (s.monthDays?.length) return `Every month ${monthDaysText(s.monthDays)} at ${at}`;
   const wd = s.weekdays ?? [];
   if (wd.length === 0 || wd.length === 7) return `Every day at ${at}`;
   if (wd.length === 5 && [1, 2, 3, 4, 5].every((d) => wd.includes(d))) return `Weekdays at ${at}`;
@@ -162,7 +169,7 @@ export function scheduleShort(s: HubJob["job"]["schedule"]): string {
   if (s.every) return everyText(s.every);
   const at = s.at ?? [];
   const wd = s.weekdays ?? [];
-  const days = wd.length === 0 || wd.length === 7 ? "Daily" : wd.length === 5 && [1, 2, 3, 4, 5].every((d) => wd.includes(d)) ? "Weekdays" : wd.map((d) => WEEKDAYS[d - 1]).join(", ");
+  const days = s.monthDays?.length ? `Monthly ${monthDaysText(s.monthDays)},` : wd.length === 0 || wd.length === 7 ? "Daily" : wd.length === 5 && [1, 2, 3, 4, 5].every((d) => wd.includes(d)) ? "Weekdays" : wd.map((d) => WEEKDAYS[d - 1]).join(", ");
   const mins = new Set(at.map((t) => t.slice(3)));
   const hours = at.map((t) => Number(t.slice(0, 2))).sort((a, b) => a - b);
   if (at.length >= 3 && mins.size === 1) {
@@ -176,7 +183,7 @@ export function scheduleShort(s: HubJob["job"]["schedule"]): string {
       const mm = [...mins][0];
       const hh = (h: number) => String(h).padStart(2, "0");
       const parts = runs.map(([a, b]) => (a === b ? `${hh(a)}:${mm}` : `${hh(a)} to ${hh(b)}`));
-      return `${days === "Daily" ? "" : `${days}, `}Hourly${mm === "00" ? "" : ` at :${mm}`} ${parts.join(", ")}`;
+      return `${days === "Daily" ? "" : `${days.replace(/,$/, "")}, `}Hourly${mm === "00" ? "" : ` at :${mm}`} ${parts.join(", ")}`;
     }
   }
   return `${days} ${at.join(", ")}`;
@@ -215,7 +222,7 @@ export function exitText(exit: string, withKind = false): string {
   return `exit\u00a0${exit}`;
 }
 
-export type StripMark = { at: number; kind: "plan" | "unknown" | "ok" | "failed" | "other"; manual: boolean };
+export type StripMark = { at: number; kind: "plan" | "unknown" | "skipped" | "ok" | "failed" | "other"; manual: boolean };
 
 const runKind = (exit: string): StripMark["kind"] => (exit === "0" ? "ok" : exit === "stopped" || exit === "interrupted" ? "other" : "failed");
 
@@ -243,7 +250,8 @@ export function dayStrip(j: HubJob, now = new Date()): { marks: StripMark[]; now
       }
     } else {
       const wd = s.weekdays ?? [];
-      if (!wd.length || wd.includes(now.getDay() || 7))
+      const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      if (s.monthDays?.length ? s.monthDays.some((d) => Math.min(d, last) === now.getDate()) : !wd.length || wd.includes(now.getDay() || 7))
         for (const x of s.at ?? []) slots.push(t0 + (Number(x.slice(0, 2)) * 60 + Number(x.slice(3))) * 60_000);
       slots.sort((a, b) => a - b);
     }

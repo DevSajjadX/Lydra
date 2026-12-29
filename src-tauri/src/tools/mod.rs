@@ -36,14 +36,15 @@ pub enum Op {
     Apply { id: String, by: String },
     Run { mode: String },
     Stop,
-    Schedule { time: String },
+    /// One review's switch, day and time.
+    Review { mode: String, on: Option<bool>, day: Option<u8>, time: Option<String> },
     Enable { patch: Option<Value>, time: Option<String> },
     Disable,
     TakeOver,
 }
 
 #[cfg(unix)]
-pub(crate) use review::{CLAUDE_MODELS, TIME};
+pub(crate) use review::{CLAUDE_MODELS, REVIEWS};
 
 /// `review` without the publish, for `setup`.
 #[cfg(unix)]
@@ -176,7 +177,7 @@ pub async fn review(app: AppHandle, op: Op) -> Result<Value, String> {
         let _ = app;
         match op {
             Op::View => Ok(serde_json::json!({ "state": "unsupported", "problem": null, "version": null, "time": null,
-                "nextRunAt": null, "brands": { "claude": { "signedIn": null, "problem": null },
+                "nextRunAt": null, "reviews": null, "brands": { "claude": { "signedIn": null, "problem": null },
                 "chatgpt": { "signedIn": null, "problem": null } }, "older": null, "data": null })),
             _ => Err("Retro works on macOS and Linux only.".into()),
         }
@@ -201,6 +202,26 @@ pub struct Ctx {
     /// This Lydra's version.
     pub app: semver::Version,
     pub log: Box<dyn Fn(&str) + Send + Sync>,
+}
+
+#[cfg(test)]
+impl Ctx {
+    /// Every folder under `root`, and no program or network of this computer.
+    pub fn test(root: &std::path::Path) -> Ctx {
+        let home = root.join("home");
+        Ctx {
+            tools: root.join("tools"),
+            claude_config: home.join(".claude"),
+            desktop: home.join("desktop"),
+            home,
+            launchctl: "/usr/bin/false".into(),
+            system_claude: false,
+            forbidden: None,
+            source: fetch::Source { base: String::new(), key: String::new() },
+            app: semver::Version::new(1, 0, 0),
+            log: Box::new(|_| {}),
+        }
+    }
 }
 
 #[cfg(unix)]

@@ -1,7 +1,7 @@
 // The owner's edit form of a job. It replaces the details.
 import { useRef, useState } from "react";
 import * as api from "../api";
-import { claimText } from "../hub";
+import { claimText, monthDaysText } from "../hub";
 import type { HubJob, JobSpec, Machine } from "../types";
 import { MAC } from "../system";
 import { useDirty } from "./Discard";
@@ -43,7 +43,9 @@ export function EditForm({ m, j, gone, onDone, onCancel }: { m: Machine; j: HubJ
   const at = times === start.times ? (job.schedule.at ?? []) : times.split(/[,\s]+/).filter(Boolean);
   const sameDays = String([...days].sort()) === String([...start.days].sort());
   const weekdays = sameDays ? job.schedule.weekdays : days.length ? [...days].sort() : undefined;
-  const schedule = mode === "every" ? { every: every.trim() } : { at, ...(weekdays ? { weekdays } : {}) };
+  // The form cannot set days of the month: it keeps them until weekdays take their place.
+  const monthDays = !days.length && job.schedule.monthDays?.length ? job.schedule.monthDays : undefined;
+  const schedule = mode === "every" ? { every: every.trim() } : { at, ...(weekdays ? { weekdays } : {}), ...(monthDays ? { monthDays } : {}) };
   // One line per argument cannot hold these: such a command is shown, never rewritten.
   const fixedCmd = job.cmd.some((a) => a === "" || a !== a.trim() || /[\r\n]/.test(a));
   const argv = fixedCmd ? job.cmd : cmd.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -141,7 +143,7 @@ export function EditForm({ m, j, gone, onDone, onCancel }: { m: Machine; j: HubJ
                         onClick={() => setDays(days.includes(i + 1) ? days.filter((x) => x !== i + 1) : [...days, i + 1])}>{d}</button>
                     ))}
                   </div>
-                  <span className="dim">No days picked means every day.</span>
+                  <span className="dim">{monthDays ? `Runs ${monthDaysText(monthDays)} of each month. Pick weekdays to replace that.` : "No days picked means every day."}</span>
                 </>
               )}
               {under("schedule")}

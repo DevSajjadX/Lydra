@@ -14,7 +14,7 @@ const box = (id: string, summary: string): ReviewBox => ({
 const brand = (proposals: ReviewBox[]) => ({ proposals, saved: [], answered: [], runs: [], reviewed: 0 });
 
 const view = (proposals: ReviewBox[]): ReviewSent => ({
-  state: "on", problem: null, version: "1.0.0", time: "10:37", nextRunAt: null, brands: null, older: null,
+  state: "on", problem: null, version: "1.0.0", time: "10:37", nextRunAt: null, reviews: null, brands: null, older: null,
   data: {
     claude: brand(proposals), chatgpt: brand([]), running: null,
     config: { limits: { dailyCalls: 15, dailyProposals: 3, weeklyProposals: 7, notesProposals: 10, rulesProposals: 3 }, ranges: { dailyCalls: [1, 30], dailyProposals: [1, 20], weeklyProposals: [1, 20], notesProposals: [1, 20], rulesProposals: [1, 20] }, folders: { workRoots: [], skillRoots: [], ruleFiles: [], excludeRoots: [] }, notices: true, claude: { on: true, model: "opus", effort: "medium" }, chatgpt: { on: false, model: "sol", effort: "medium" } },

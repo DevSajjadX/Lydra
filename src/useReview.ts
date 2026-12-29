@@ -48,7 +48,7 @@ export function useReview(enabled: boolean, open: boolean) {
   }, []);
 
   const data = view?.data;
-  const busy = !!data && (!!data.running || [...data.proposals, ...data.saved].some((b) => b.apply?.state === "applying"));
+  const busy = !!data && (!!data.running || !!view.reviews?.some((r) => r.running) || [...data.proposals, ...data.saved].some((b) => b.apply?.state === "applying"));
   const every = !open ? 60_000 : busy ? 2000 : 5000;
 
   useEffect(() => {

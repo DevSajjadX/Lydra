@@ -357,8 +357,8 @@ export default function NeedsDetails(p: DetailProps) {
   }
   if (item.type === "review") {
     return (
-      <Body arming={p.arming} action={primary("Open Retro", onShow)}>
-        <p className="dim">{item.body ?? "Its Runs and Setup tabs say why, and what you can do."}</p>
+      <Body arming={p.arming} action={primary(item.opens ? `Open ${item.opens}` : "Open Retro", onShow)}>
+        <p className="dim">{item.body}</p>
       </Body>
     );
   }

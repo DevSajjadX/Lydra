@@ -212,7 +212,7 @@ export interface Origin {
 
 export interface JobSpec {
   name: string;
-  schedule: { every?: string; at?: string[]; weekdays?: number[] };
+  schedule: { every?: string; at?: string[]; weekdays?: number[]; monthDays?: number[] };
   cmd: string[];
   cwd: string | null;
   env: Record<string, string>;
@@ -376,7 +376,8 @@ export interface SetupView {
 }
 
 // ---- Retro (the `review` command, from `retro.py --view`) ----
-export type ReviewMode = "daily" | "weekly" | "monthly";
+/** `upkeep` is the project checkup. */
+export type ReviewMode = "daily" | "weekly" | "monthly" | "upkeep";
 export type ReviewLevel = "high" | "medium" | "low";
 export type Reviewer = "claude" | "chatgpt";
 export type ReviewEffort = "low" | "medium" | "high";
@@ -439,6 +440,22 @@ export interface ReviewRun {
   log: string[];
   by: Reviewer;
   model: string | null;
+  /** The project a checkup looked at. */
+  project?: string | null;
+}
+
+/** One review and its hub job. */
+export interface ReviewJob {
+  mode: ReviewMode;
+  /** While Retro is disabled: whether it comes on with it. */
+  on: boolean;
+  /** "HH:MM". */
+  time: string | null;
+  /** 1 is Monday, or the day of the month. */
+  day: number | null;
+  nextRunAt: string | null;
+  /** It reads sessions, or waits until another review ends. */
+  running: boolean;
 }
 
 export interface ReviewLimits {
@@ -447,6 +464,8 @@ export interface ReviewLimits {
   weeklyProposals: number;
   notesProposals: number;
   rulesProposals: number;
+  /** Absent before Retro 1.3. */
+  upkeepProposals?: number;
 }
 export interface ReviewFolders {
   workRoots: string[];
@@ -457,10 +476,10 @@ export interface ReviewFolders {
 export interface ReviewConfig {
   limits: ReviewLimits;
   /** The lowest and highest of each limit, as the script takes them. */
-  ranges: Record<keyof ReviewLimits, [number, number]>;
+  ranges: Record<Exclude<keyof ReviewLimits, "upkeepProposals">, [number, number]> & { upkeepProposals?: [number, number] };
   folders: ReviewFolders;
-  /** Once a week Claude also reads the code of one project. Absent before Retro 1.2.0. */
-  upkeep?: boolean;
+  /** Which reviews are on. Absent before Retro 1.3. */
+  reviews?: Record<ReviewMode, boolean>;
   notices: boolean;
   claude: ReviewBrand;
   chatgpt: ReviewBrand;
@@ -471,6 +490,7 @@ export interface ReviewPatch {
   limits?: Partial<ReviewLimits>;
   folders?: Partial<ReviewFolders>;
   notices?: boolean;
+  reviews?: Partial<Record<ReviewMode, boolean>>;
 }
 
 /** `--view`: what one brand holds. */
@@ -517,6 +537,7 @@ export interface ReviewPreview {
   waitingAfter: number;
   ruleFiles: number;
   saved: number;
+  /** What the daily review also runs: one that failed or was missed. */
   modesDue: ReviewMode[];
 }
 /** Null for a brand that is off. */
@@ -529,6 +550,8 @@ export interface ReviewView {
   /** "HH:MM". */
   time: string | null;
   nextRunAt: string | null;
+  /** Null while the package still runs every review in one job. */
+  reviews: ReviewJob[] | null;
   /** `problem`: why a brand that is on cannot review. Null when nothing was looked up. */
   brands: Record<Reviewer, { signedIn: boolean | null; problem: string | null }> | null;
   older: { folder: string; proposals: number; saved: number; answers: number; reviewed: number; chatgpt: boolean } | null;
@@ -543,7 +566,7 @@ export type ReviewOp =
   | { op: "note"; id: string; by: Reviewer; words: string }
   | { op: "drop" | "undo" | "apply"; id: string; by: Reviewer }
   | { op: "run"; mode: ReviewMode }
-  | { op: "schedule"; time: string }
+  | { op: "review"; mode: ReviewMode; on?: boolean; day?: number; time?: string }
   | { op: "enable"; patch?: ReviewPatch; time?: string };
 
 // ---- Built-in tools (tools/delivery.rs). ----
