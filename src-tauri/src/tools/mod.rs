@@ -204,7 +204,7 @@ pub struct Ctx {
     pub log: Box<dyn Fn(&str) + Send + Sync>,
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 impl Ctx {
     /// Every folder under `root`, and no program or network of this computer.
     pub fn test(root: &std::path::Path) -> Ctx {
