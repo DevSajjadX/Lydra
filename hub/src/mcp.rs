@@ -48,6 +48,8 @@ struct JobAddP {
     at: Option<Vec<String>>,
     /// ISO weekdays for `at`, 1 is Monday.
     weekdays: Option<Vec<u8>>,
+    /// Days of the month for `at`, 1 to 31, in place of `weekdays`. A shorter month runs on its last day.
+    month_days: Option<Vec<u8>>,
     /// Program and arguments. The program must be an absolute path.
     cmd: Vec<String>,
     cwd: Option<String>,
@@ -66,6 +68,8 @@ struct JobEditP {
     /// New times of day like `06:00`. Replaces the schedule; use this or `every`.
     at: Option<Vec<String>>,
     weekdays: Option<Vec<u8>>,
+    /// Days of the month for `at`, 1 to 31, in place of `weekdays`.
+    month_days: Option<Vec<u8>>,
     /// New program and arguments. The program must be an absolute path.
     cmd: Option<Vec<String>>,
     /// New working folder; an empty string clears it.
@@ -164,6 +168,7 @@ impl Lydra {
             every: p.every,
             at: p.at.unwrap_or_default(),
             weekdays: p.weekdays.unwrap_or_default(),
+            month_days: p.month_days.unwrap_or_default(),
             cmd: p.cmd,
             cwd: p.cwd,
             env: p.env.unwrap_or_default(),
@@ -179,6 +184,7 @@ impl Lydra {
             every: p.every,
             at: p.at.unwrap_or_default(),
             weekdays: p.weekdays.unwrap_or_default(),
+            month_days: p.month_days.unwrap_or_default(),
             cmd: p.cmd.unwrap_or_default(),
             cwd: p.cwd,
             env: p.env.unwrap_or_default(),

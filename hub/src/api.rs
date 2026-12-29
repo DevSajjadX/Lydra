@@ -369,10 +369,10 @@ async fn job_log(State(hub): State<Arc<Hub>>, Path(n): Path<String>, Query(q): Q
     Ok(Json(json!({ "lines": &lines[lines.len().saturating_sub(tail)..] })))
 }
 
-async fn run_job(State(hub): State<Arc<Hub>>, Path(n): Path<String>) -> Res {
+async fn run_job(State(hub): State<Arc<Hub>>, Extension(scope): Extension<Scope>, Path(n): Path<String>) -> Res {
     let job = load(&hub, &n)?;
-    // A pending job never runs, not even by hand: approval is the gate.
-    if job.state != JobState::Enabled {
+    // A pending job never runs, not even by hand: approval is the gate. Only the owner runs one that is off, once.
+    if !(job.state == JobState::Enabled || job.state == JobState::Disabled && scope.is_owner()) {
         return Err(ApiErr::new(StatusCode::CONFLICT, "not-enabled"));
     }
     if !runner::start(&hub, job, true) {

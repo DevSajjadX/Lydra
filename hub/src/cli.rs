@@ -8,8 +8,8 @@ use std::io::{IsTerminal, Write};
 
 const USAGE: &str = "usage: lydra [--host H | --app APP] [--by MODEL] <command>
   notify [--source S] [--open PATH] [--details TEXT] [--level L] [--] TITLE [MESSAGE]
-  job add --name N (--every 30m | --at HH:MM [--at ...] [--weekdays 1,2,3]) [--cwd DIR] [--env K=V ...] [--timeout SECS] -- CMD [ARGS...]
-  job edit N [--every 30m | --at HH:MM ...] [--weekdays 1,2,3] [--cwd DIR] [--env K=V ...] [--unset-env K ...] [--timeout SECS] [-- CMD [ARGS...]]
+  job add --name N (--every 30m | --at HH:MM [--at ...] [--weekdays 1,2,3 | --month-days 1,15]) [--cwd DIR] [--env K=V ...] [--timeout SECS] -- CMD [ARGS...]
+  job edit N [--every 30m | --at HH:MM ...] [--weekdays 1,2,3 | --month-days 1,15] [--cwd DIR] [--env K=V ...] [--unset-env K ...] [--timeout SECS] [-- CMD [ARGS...]]
   job list | job run N | job stop N | job log N [--tail N] | job remove N
   setup show | setup ask [--why TEXT] KEY=VALUE ...   (the owner approves the request in the Lydra window)
   status
@@ -102,7 +102,7 @@ fn print(v: &Value) {
 
 const VALUE_FLAGS: &[&str] = &[
     "--host", "--app", "--by", "--source", "--open", "--details", "--level", "--after", "--tail", "--name", "--every", "--at",
-    "--weekdays", "--cwd", "--env", "--unset-env", "--timeout", "--why",
+    "--weekdays", "--month-days", "--cwd", "--env", "--unset-env", "--timeout", "--why",
 ];
 
 /// The flag words of `a`: its index of the first `--` that ends the options (None when there is
@@ -344,6 +344,12 @@ fn setup_value(kind: Option<&str>, text: &str) -> Result<Value, E> {
     })
 }
 
+/// `--weekdays 1,2,3` or `--month-days 1,15`; none given is empty.
+fn take_days(a: &mut Vec<String>, flag: &str) -> Result<Vec<u8>, E> {
+    let Some(days) = take(a, flag)? else { return Ok(vec![]) };
+    days.split(',').map(|d| d.trim().parse()).collect::<Result<_, _>>().map_err(|_| E::Usage)
+}
+
 /// The job from `job add` args. `JobSpec::validate` and the server check every value.
 fn job_spec(mut a: Vec<String>) -> Result<client::JobSpec, E> {
     let split = a.iter().position(|x| x == "--").ok_or(E::Usage)?;
@@ -351,10 +357,8 @@ fn job_spec(mut a: Vec<String>) -> Result<client::JobSpec, E> {
     let name = take(&mut a, "--name")?.ok_or(E::Usage)?;
     let every = take(&mut a, "--every")?;
     let at = take_all(&mut a, "--at")?;
-    let weekdays = match take(&mut a, "--weekdays")? {
-        Some(w) => w.split(',').map(|d| d.trim().parse::<u8>()).collect::<Result<Vec<u8>, _>>().map_err(|_| E::Usage)?,
-        None => vec![],
-    };
+    let weekdays = take_days(&mut a, "--weekdays")?;
+    let month_days = take_days(&mut a, "--month-days")?;
     let cwd = take(&mut a, "--cwd")?;
     let timeout_secs = take(&mut a, "--timeout")?.map(|t| t.parse::<u64>().map_err(|_| E::Usage)).transpose()?;
     let mut env = std::collections::BTreeMap::new();
@@ -365,7 +369,7 @@ fn job_spec(mut a: Vec<String>) -> Result<client::JobSpec, E> {
     if !a.is_empty() {
         return Err(E::Usage);
     }
-    let spec = client::JobSpec { name, every, at, weekdays, cmd, cwd, env, timeout_secs };
+    let spec = client::JobSpec { name, every, at, weekdays, month_days, cmd, cwd, env, timeout_secs };
     spec.validate().map_err(|e| E::Fail(e.to_string()))?;
     Ok(spec)
 }
@@ -387,11 +391,9 @@ fn job_patch(mut a: Vec<String>) -> Result<client::JobPatch, E> {
     };
     let every = take(&mut a, "--every")?;
     let at = take_all(&mut a, "--at")?;
-    let weekdays = match take(&mut a, "--weekdays")? {
-        Some(w) => w.split(',').map(|d| d.trim().parse::<u8>()).collect::<Result<Vec<u8>, _>>().map_err(|_| E::Usage)?,
-        None => vec![],
-    };
-    if every.is_some() && !at.is_empty() || !weekdays.is_empty() && at.is_empty() {
+    let weekdays = take_days(&mut a, "--weekdays")?;
+    let month_days = take_days(&mut a, "--month-days")?;
+    if every.is_some() && !at.is_empty() || (!weekdays.is_empty() || !month_days.is_empty()) && at.is_empty() {
         return Err(E::Usage);
     }
     let cwd = take(&mut a, "--cwd")?;
@@ -405,7 +407,7 @@ fn job_patch(mut a: Vec<String>) -> Result<client::JobPatch, E> {
     if !a.is_empty() {
         return Err(E::Usage);
     }
-    Ok(client::JobPatch { every, at, weekdays, cmd, cwd, env, env_remove, timeout_secs })
+    Ok(client::JobPatch { every, at, weekdays, month_days, cmd, cwd, env, env_remove, timeout_secs })
 }
 
 /// The host token, from a prompt with echo off in a terminal, else the first stdin line.

@@ -25,7 +25,7 @@ pub enum ClientErr {
     Status(u16, String),
     /// A network failure kind (`timeout`, `connect`, `body`, `request`).
     Net(String),
-    /// The call was refused before any request: a bad name, id or job spec.
+    /// The call was refused before any request (a bad name, id or job spec), or an older hub took only part of it.
     Invalid(&'static str),
 }
 
@@ -53,6 +53,15 @@ impl fmt::Display for ClientErr {
 }
 
 impl std::error::Error for ClientErr {}
+
+/// A hub from before `monthDays` drops the key without a word, and the job would run every day.
+fn keeps_days(sent: &Value, got: Value) -> Result<Value, ClientErr> {
+    let days = |v: &Value| !v["monthDays"].is_null();
+    if days(&sent["schedule"]) && !days(&got["job"]["schedule"]) {
+        return Err(ClientErr::Invalid("this hub is too old for days of the month, so it saved the job as daily. Update Lydra there, then edit the job again"));
+    }
+    Ok(got)
+}
 
 /// Accepts the end-entity cert when its SHA-256 equals `expected` (hostname and chain are not
 /// checked: the pin is the trust). With `expected` unset it accepts any cert and records it.
@@ -322,14 +331,15 @@ impl Client {
     }
     pub async fn job_add(&self, spec: &JobSpec) -> Result<Value, ClientErr> {
         spec.validate()?;
-        self.post("/v1/jobs", spec.to_body()).await
+        let body = spec.to_body();
+        keeps_days(&body, self.post("/v1/jobs", body.clone()).await?)
     }
     pub async fn job_edit(&self, name: &str, patch: &JobPatch) -> Result<Value, ClientErr> {
         let body = patch.to_body();
         if body.as_object().is_none_or(|o| o.is_empty()) {
             return Err(ClientErr::Invalid("nothing to change: give at least one field"));
         }
-        self.put(&format!("/v1/jobs/{}", seg(name)?), body).await
+        keeps_days(&body, self.put(&format!("/v1/jobs/{}", seg(name)?), body.clone()).await?)
     }
     pub async fn job_list(&self) -> Result<Value, ClientErr> {
         self.get("/v1/jobs").await
@@ -378,6 +388,7 @@ pub struct JobSpec {
     pub every: Option<String>,
     pub at: Vec<String>,
     pub weekdays: Vec<u8>,
+    pub month_days: Vec<u8>,
     pub cmd: Vec<String>,
     pub cwd: Option<String>,
     pub env: BTreeMap<String, String>,
@@ -385,14 +396,14 @@ pub struct JobSpec {
 }
 
 impl JobSpec {
-    /// Exactly one of `every` and `at`; weekdays only with `at`; a command.
+    /// Exactly one of `every` and `at`; weekdays or month days only with `at`; a command.
     pub fn validate(&self) -> Result<(), ClientErr> {
         if self.cmd.is_empty() {
             return Err(ClientErr::Invalid("cmd: give a program"));
         }
         match (self.every.is_some(), self.at.is_empty()) {
             (true, false) | (false, true) => Err(ClientErr::Invalid("give exactly one of every and at")),
-            (true, true) if !self.weekdays.is_empty() => Err(ClientErr::Invalid("weekdays only go with at")),
+            (true, true) if !self.weekdays.is_empty() || !self.month_days.is_empty() => Err(ClientErr::Invalid("weekdays and month days only go with at")),
             _ => Ok(()),
         }
     }
@@ -408,6 +419,9 @@ impl JobSpec {
         }
         if !self.weekdays.is_empty() {
             schedule.insert("weekdays".into(), json!(self.weekdays));
+        }
+        if !self.month_days.is_empty() {
+            schedule.insert("monthDays".into(), json!(self.month_days));
         }
         let mut b = json!({ "name": self.name, "schedule": schedule, "cmd": self.cmd });
         if let Some(c) = &self.cwd {
@@ -429,6 +443,7 @@ pub struct JobPatch {
     pub every: Option<String>,
     pub at: Vec<String>,
     pub weekdays: Vec<u8>,
+    pub month_days: Vec<u8>,
     pub cmd: Vec<String>,
     pub cwd: Option<String>,
     pub env: BTreeMap<String, String>,
@@ -441,7 +456,7 @@ impl JobPatch {
     pub fn to_body(&self) -> Value {
         let mut b = Map::new();
         if self.every.is_some() || !self.at.is_empty() {
-            let s = JobSpec { every: self.every.clone(), at: self.at.clone(), weekdays: self.weekdays.clone(), ..Default::default() };
+            let s = JobSpec { every: self.every.clone(), at: self.at.clone(), weekdays: self.weekdays.clone(), month_days: self.month_days.clone(), ..Default::default() };
             b.insert("schedule".into(), s.to_body()["schedule"].clone());
         }
         if !self.cmd.is_empty() {

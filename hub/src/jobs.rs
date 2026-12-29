@@ -29,6 +29,9 @@ pub struct Schedule {
     /// ISO weekdays, 1 is Monday. Only with `at`; empty or missing means every day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weekdays: Option<Vec<u8>>,
+    /// Days of the month, 1 to 31, in place of `weekdays`. A month without that day runs on its last one.
+    #[serde(rename = "monthDays", default, skip_serializing_if = "Option::is_none")]
+    pub month_days: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -214,17 +217,21 @@ impl Job {
         }
         let s = &self.schedule;
         match (&s.every, &s.at) {
-            (Some(e), None) if s.weekdays.is_none() => parse_every(e).map(|_| ()),
+            (Some(e), None) if s.weekdays.is_none() && s.month_days.is_none() => parse_every(e).map(|_| ()),
             (None, Some(at)) if !at.is_empty() => {
                 at.iter().try_for_each(|t| parse_at(t).map(|_| ()))?;
-                match &s.weekdays {
-                    Some(w) if w.iter().any(|d| !(1..=7).contains(d)) => {
-                        Err("weekdays: 1 (Monday) to 7 (Sunday)".into())
+                if s.weekdays.iter().flatten().any(|d| !(1..=7).contains(d)) {
+                    return Err("weekdays: 1 (Monday) to 7 (Sunday)".into());
+                }
+                match &s.month_days {
+                    Some(m) if m.iter().any(|d| !(1..=31).contains(d)) => Err("monthDays: 1 to 31".into()),
+                    Some(m) if !m.is_empty() && s.weekdays.as_ref().is_some_and(|w| !w.is_empty()) => {
+                        Err("schedule: give weekdays or monthDays, not both".into())
                     }
                     _ => Ok(()),
                 }
             }
-            _ => Err("schedule: give either every, or at (with optional weekdays)".into()),
+            _ => Err("schedule: give either every, or at (with optional weekdays or monthDays)".into()),
         }
     }
 

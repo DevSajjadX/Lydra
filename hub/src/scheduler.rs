@@ -38,10 +38,16 @@ pub fn next_run(s: &Schedule, after: Timestamp, tz: &TimeZone) -> Option<Timesta
     let mut times: Vec<(i8, i8)> = s.at.as_ref()?.iter().filter_map(|t| parse_at(t).ok()).collect();
     times.sort();
     let weekdays = s.weekdays.as_deref().filter(|w| !w.is_empty());
+    let month_days = s.month_days.as_deref().filter(|m| !m.is_empty());
     let first = after.to_zoned(tz.clone()).date();
-    for d in 0..=8 {
+    // One month and a day: a month without the asked day runs on its last one.
+    for d in 0..=32 {
         let date = first.checked_add(Span::new().days(d)).ok()?;
         if weekdays.is_some_and(|w| !w.contains(&(date.weekday().to_monday_one_offset() as u8))) {
+            continue;
+        }
+        let (day, last) = (date.day() as u8, date.days_in_month() as u8);
+        if month_days.is_some_and(|m| !m.iter().any(|d| (*d).min(last) == day)) {
             continue;
         }
         for (h, m) in &times {

@@ -65,10 +65,11 @@ To set it up, open Settings, then **Agents and command line**. Install the comma
 lydra notify --level error "Backup failed" "The disk is full"
 ```
 
-And this asks for a backup every weekday at 2 in the morning:
+And these ask for a backup every weekday at 2 in the morning, and for a script on the 1st of each month:
 
 ```bash
 lydra job add --name backup --at 02:00 --weekdays 1,2,3,4,5 -- /path/to/backup.sh
+lydra job add --name invoices --at 09:00 --month-days 1 -- /path/to/invoices.sh
 ```
 
 An agent can also set up Lydra for you: app settings, sync groups, what each channel hears and, on macOS and Linux, Lydra Band and Retro. It sends one request, and nothing changes until you approve it under **Needs You**:
