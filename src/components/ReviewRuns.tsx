@@ -1,13 +1,17 @@
 // The details of the next review and of a past run, with Preview next review, Run now and Stop.
 import { useState } from "react";
-import type { ReviewData, ReviewMode, ReviewPreview, ReviewPreviews, ReviewRun } from "../types";
+import type { ReviewConfig, ReviewData, ReviewMode, ReviewPreview, ReviewPreviews, Reviewer, ReviewRun } from "../types";
 import { Fact, PlaceLink } from "./Facts";
+import { ClockIcon, RunningIcon } from "./icons";
+import { Mark, ModeMark, Plain, RunMark } from "./Marks";
 import { Btn, Section, useAct, useReturnFocus, type ReviewActions } from "./ReviewParts";
-import { atText, BRANDS, brandsOn, count, dayLabel, MODE, modeCalls, modelLabel, named, runSentence, WHO } from "./reviewText";
+import { atText, BRANDS, brandsOn, count, dayLabel, forBrand, MODE, modeCalls, modelLabel, monthlyCalls, named, runSentence, weeklyCalls, WHO } from "./reviewText";
 import { Pane } from "./TwoPane";
 
 /** One brand's part of a preview. `who`: its name, when both are shown. */
-function Preview({ p, who }: { p: ReviewPreview; who: string }) {
+function Preview({ p, who, by, config }: { p: ReviewPreview; who: string; by: Reviewer; config: ReviewConfig }) {
+  const mine = forBrand(config, by);
+  const more = (n: number) => (n === 1 ? "1 more call" : `Up to ${n} more calls`);
   const of = (title: string) => (who ? `${who}: ${title.toLowerCase()}` : title);
   return (
     <>
@@ -17,8 +21,8 @@ function Preview({ p, who }: { p: ReviewPreview; who: string }) {
           <Fact name="Daily calls">{p.calls} of {p.maxCalls}</Fact>
           <Fact name="Leave waiting">{count(p.waitingAfter, "session")}</Fact>
           <Fact name="Rank again">{count(p.saved, "saved proposal")}</Fact>
-          {p.modesDue.includes("weekly") && <Fact name="Weekly review">1 more call</Fact>}
-          {p.modesDue.includes("monthly") && <Fact name="Monthly review">Up to 2 more calls</Fact>}
+          {p.modesDue.includes("weekly") && <Fact name="Weekly review">{more(weeklyCalls(mine))}</Fact>}
+          {p.modesDue.includes("monthly") && <Fact name="Monthly review">{more(monthlyCalls(mine))}</Fact>}
           {p.modesDue.includes("monthly") && <Fact name="Check for conflicts">{count(p.ruleFiles, "rule file")}</Fact>}
         </div>
       </Section>
@@ -36,7 +40,7 @@ function Preview({ p, who }: { p: ReviewPreview; who: string }) {
   );
 }
 
-function Previews({ p }: { p: ReviewPreviews }) {
+function Previews({ p, config }: { p: ReviewPreviews; config: ReviewConfig }) {
   const shown = BRANDS.filter((by) => p[by]);
   return (
     <>
@@ -47,7 +51,7 @@ function Previews({ p }: { p: ReviewPreviews }) {
           <Section key={by} title={shown.length > 1 ? `${WHO[by].name}: next review would` : "Next review would"}>
             <p className="hot-text" role="alert">{one.error}</p>
           </Section>
-        ) : <Preview key={by} p={one} who={shown.length > 1 ? WHO[by].name : ""} />;
+        ) : <Preview key={by} by={by} config={config} p={one} who={shown.length > 1 ? WHO[by].name : ""} />;
       })}
     </>
   );
@@ -101,7 +105,7 @@ export function RunDetails({ data, run, nextRunAt, canRun, readOnly, look, onLoo
       {both && <p>Runs Claude, then ChatGPT. The calls count for each.</p>}
       <div className="seg review-modes" role="radiogroup" aria-label="Review">
         {(["daily", "weekly", "monthly"] as const).map((m) => (
-          <label key={m}><input type="radio" name="review-mode" checked={mode === m} onChange={() => setMode(m)} /> {MODE[m]}, {modeCalls(m, data.config.limits.dailyCalls)}</label>
+          <label key={m}><input type="radio" name="review-mode" checked={mode === m} onChange={() => setMode(m)} /> {MODE[m]}, {modeCalls(m, data.config)}</label>
         ))}
       </div>
       {error && <p className="hot-text" role="alert">{error}</p>}
@@ -112,9 +116,10 @@ export function RunDetails({ data, run, nextRunAt, canRun, readOnly, look, onLoo
     <Pane arm={`${choosing}/${!!running}`} note={note} action={action}>
       <div className="details">
         {preview === "loading" ? <p className="dim" role="status">Checking the sessions…</p>
-          : preview ? <Previews p={preview} />
+          : preview ? <Previews p={preview} config={data.config} />
           : run ? (
             <>
+              <p className="marks"><RunMark r={run} /><ModeMark mode={run.mode} />{both && <Plain>{WHO[run.by].name}</Plain>}</p>
               <p>{runSentence(run)}</p>
               <Section title="Result">
                 <div className="box facts">
@@ -137,9 +142,22 @@ export function RunDetails({ data, run, nextRunAt, canRun, readOnly, look, onLoo
               )}
             </>
           ) : running ? (
-            <p role="status">Running. The {MODE[running.mode].toLowerCase()} review{both ? ` of your ${WHO[running.by].name} sessions` : ""} started {atText(running.startedAt)}.{both && running.by === "claude" ? " ChatGPT is next. Stop ends both." : ""}</p>
+            <>
+              <p className="marks" role="status"><Mark tone="blue" icon={<RunningIcon />}>{`Started ${atText(running.startedAt)}`}</Mark><ModeMark mode={running.mode} />{both && <Plain>{WHO[running.by].name}</Plain>}</p>
+              {both && running.by === "claude" && (
+                <div className="box facts">
+                  <Fact name="Next">ChatGPT sessions</Fact>
+                  <Fact name="Stop">Ends both</Fact>
+                </div>
+              )}
+            </>
           ) : (
-            <p>{!canRun ? "No review runs now." : nextRunAt ? `The next review runs ${atText(nextRunAt)}.` : "No review is planned yet."}</p>
+            <>
+              <p className="marks">{canRun && nextRunAt ? <Mark tone="violet" icon={<ClockIcon />}>{`Runs ${atText(nextRunAt)}`}</Mark> : <Mark tone="dim" icon={<ClockIcon />}>{canRun ? "Not planned yet" : "No review runs now"}</Mark>}</p>
+              <div className="box facts">
+                {brandsOn(data.config).map((by) => <Fact key={by} name={both ? `${WHO[by].name} sessions waiting` : "Sessions waiting"}>{data.runs.find((r) => r.by === by)?.sessionsWaiting ?? 0}</Fact>)}
+              </div>
+            </>
           )}
       </div>
     </Pane>

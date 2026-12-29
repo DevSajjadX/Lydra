@@ -167,12 +167,12 @@ function Asked({ field, was, value, share }: { field: SetupField | undefined; wa
         : <>Only <bdi>{claimText(share.names[0] ?? "")}</bdi> is in it, so nothing is shared yet.</>}
     </span>
   );
-  if (field.kind !== "list") return <dd><bdi>{claimText(valueText(field, was))}</bdi> <ArrowRightIcon /><span className="sr-only">to</span> <bdi>{claimText(valueText(field, value))}</bdi>{who}{help}</dd>;
+  if (field.kind !== "list") return <dd><bdi className="t-red">{claimText(valueText(field, was))}</bdi> <ArrowRightIcon /><span className="sr-only">to</span> <bdi className="t-green">{claimText(valueText(field, value))}</bdi>{who}{help}</dd>;
   const { added, removed } = listDiff(was as string[], value as string[]);
   return (
     <dd>
-      {added.map((x) => <span key={`a${x}`} className="now">Added: <Name x={x} /></span>)}
-      {removed.map((x) => <span key={`r${x}`} className="was">Removed: <Name x={x} /></span>)}
+      {added.map((x) => <span key={`a${x}`} className="now"><b className="t-green">Added:</b> <Name x={x} /></span>)}
+      {removed.map((x) => <span key={`r${x}`} className="was"><b className="t-red">Removed:</b> <Name x={x} /></span>)}
       {!added.length && !removed.length && "Same entries, new order"}
       {help}
     </dd>

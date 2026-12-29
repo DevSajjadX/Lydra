@@ -29,7 +29,7 @@ export function Claims({ o }: { o: Origin | null | undefined }) {
   return (
     <>
       {claims.map(([k, v]) => v && (
-        <Fact key={k} name={k} mono={k !== "Reported model"}><CmdText text={claimText(v)} /></Fact>
+        <Fact key={k} name={k} mono={k !== "Reported model"}><span className={k === "Reported folder" ? "t-file" : undefined}><CmdText text={claimText(v)} /></span></Fact>
       ))}
     </>
   );

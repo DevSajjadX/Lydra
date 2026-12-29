@@ -56,7 +56,8 @@ components:
 **Creative North Star: "The tool that came with the Mac"**
 
 Lydra looks like a utility the system shipped with: a source list, a list and details, in the
-system font. Calm rows stay gray. Color appears only where it says something.
+system font. It is for people, with a small dose of ADHD: the main point comes first, and
+different things look different, as a code editor colors syntax. Its text explains like a friend.
 
 It is not a dark operations dashboard, and it has no card per type of thing.
 
@@ -66,12 +67,12 @@ there first.
 **Key Characteristics:**
 
 - One saffron button per view, pinned at the bottom of the details.
-- Problems use clay red with words, never color alone. Boxes and lists of problems add an icon.
+- Every status, level, type and file has its own color and icon (The Theme Rule), never color alone.
 - Light and dark are equal. Both follow the system.
 
 ## Colors
 
-Neutral grays, one saffron accent, one clay red for problems.
+Neutral surfaces, one saffron accent, and the text theme.
 
 ### Primary
 
@@ -85,7 +86,51 @@ Neutral grays, one saffron accent, one clay red for problems.
 - **Line, button edge, control edge** (`--line`, `--btn-edge`, `--ctl-edge`): hairlines, buttons, and fields
   or switches. Fields and switches have no text that marks them, so their edge is darker.
 
+### Text theme
+
+`Marks.tsx` draws these, and `--t-*` in `tokens.css` holds the values. Every one is at least 4.5:1 on the page, a box and the selected row, where dim text uses `--sel-dim`.
+
+| Token | Means |
+| --- | --- |
+| `--t-red` | failed, High, old text |
+| `--t-rose` | dismissed: your no, not a failure |
+| `--t-amber` | asks for you, Medium, stopped, undone |
+| `--t-green` | worked, on, applied, new text |
+| `--t-blue` | running, edited, Daily |
+| `--t-violet` | when it runs, Weekly |
+| `--t-pink` | Monthly, Notes |
+| `--t-file` | a file, a path, code in a sentence (with the mono font). A command the owner decides on stays in ink |
+| `--dim` | off, not run yet, Low, a date |
+
+### Fact map
+
+Retro and Jobs. Each kind of fact, with its color, its icon (`icons.tsx`) and its word.
+
+| Fact | Value: color, icon |
+| --- | --- |
+| Job state | Needs approval, Change waiting, Not loaded: amber, circle with "!" · Running: blue, play · ok: green, check · failed: red, x · stopped: amber, stop · Disabled: gray, pause · never ran: gray, dashed circle |
+| Answer | Applied: green, check · Edited and applied: blue, pencil · Dismissed: rose, ban · Undone: amber, back arrow |
+| Level | High: red, two arrows up · Medium: amber, equals · Low: gray, arrow down |
+| Review type | Daily: blue, one day · Weekly: violet, week · Monthly: pink, month · Notes: pink, notebook |
+| Past run | proposals or nothing to change: green, check · Failed: red, x · Skipped: gray, dashed circle · Stopped: amber, stop · Proposal limit, Call limit: amber, gauge |
+| When | violet, clock |
+| File or path | teal, page, mono font |
+| Date, brand | gray, no icon |
+| Change | Remove, Was: red box · Add, Now: green box |
+
 ### Named Rules
+
+**The Theme Rule.** A fact that repeats down a list is a `Mark`: its color, its icon and its word, the same on every screen. Never a
+gray line of facts joined with dots. Test a picture of 6 or more rows: the status, level and type of each are clear in two seconds.
+Retro and Jobs follow it. The other lists still have gray second lines. They wait for the owner's yes.
+
+A row with a state icon at its start repeats the state's color and word in its second line, without the icon. The details of a thing
+start with the same state, with its icon.
+
+A change shows as red and green boxes of what was really written; raw lines open with one press (`WrittenChange`). Text the owner decides on
+or that was written keeps every character: code marks are dimmed, never hidden.
+
+**The Own List Rule.** Things with a different purpose (waiting and saved) get their own tab or list, never one list with a heading halfway.
 
 **The Saffron Rule.** Saffron is only ever a fill. It is never text, a thin line, a badge or a warning.
 
@@ -156,7 +201,7 @@ motion set them to zero there, so new motion that uses the tokens follows rules 
 - Pinned buttons that ignore presses: `Pane`'s `arm`, and `arming` after a decision.
 - A question: `ConfirmDialog`. A popover with fields: `Menu` with `dialog`.
 - What the owner decides on changed: `Pane`'s `version` shows the new one from its top, with no motion.
-- A result that is fine is dim text with a filled dim dot in a job row. Green is for the day strip and "Saved" or "Approved" lines.
+- A result that is fine is green with a check, in a row and in its details.
 
 ## Components
 
@@ -171,7 +216,7 @@ The parts live in `src/App.css` and `src/components/`. Use them before you write
   runs the toolbar line over both: the list's part, then the open item's head.
 - **Fact rows** (`.box.facts`, `.fact`, `Facts.tsx`): a name on the left, its value and action on the right. A long name wraps and takes at most half. `Facts.tsx` also holds an agent's claims, the command box and a run's output.
 - **List filters** (`Notifications.tsx`, `ChanTop` in `Channels.tsx`): segments, a text field and a removable chip for each other filter, above the scrolled list. Day and machine headings stick.
-- **Healthy is quiet** (Channels): no green dot and dim second lines. A failure is the only mark: an icon and red words. This Mac has no heading; other machines do.
+- **Channels** still marks only a failure, with an icon and red words, until it follows The Theme Rule. This Mac has no heading; other machines do.
 - **Saving at once** (`ChannelIo` in `useHub.ts`): a switch, radio or menu shows the new value while it saves, writes of one machine arrive in order, and a failure puts the value back and says why. State is kept by machine and name, so a late answer lands where it belongs. A save that worked is the state until a read succeeds.
 - **Who tells a failure** (`useHub.ts`): what started the write shows it while it is on screen. Once it is gone, and for a failed account action, restart, update or action on a notification, it goes to the window's one list, never to speech alone: one entry per thing, until Dismiss or the same thing working. The list shows one line, the newest with "(and n more)", in the footer of every place (Accounts: its sync line), under what scrolls. What already stands with its thing (the Updates row, the open notification) is left out. It is read out once. A plain line under a list ("phone removed.") never replaces a failure and goes at the next action.
 - **One form in the details** (`ChannelDetails.tsx`): a token, a field or the source picker, with its buttons in the pinned bar. Whatever would close a changed one asks the discard question (Escape, Back, another row or place); its Cancel button closes without one, as on the other screens. While it saves, nothing else opens. A token, address or chat ID stays in its input, and shared state holds none of them.
@@ -225,4 +270,5 @@ The parts live in `src/App.css` and `src/components/`. Use them before you write
 - **Don't** put a box inside a box.
 - **Don't** put a small label above a heading, or a colored bar down one side of a box.
 - **Don't** draw an icon by hand or type a character as an icon.
+- **Don't** stack headings over paragraphs on a help page. One short paragraph says what the thing is, then rows with an icon, a name and a short text (`AboutRetro`). Cut repetition, never a fact.
 - **Don't** hide a row's own content when it is selected. Its details open beside it, and the list stays comparable (a selected account keeps its small meters).

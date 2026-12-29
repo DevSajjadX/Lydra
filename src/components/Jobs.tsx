@@ -1,10 +1,11 @@
 // The Jobs list: hub jobs by state, then launchd jobs, as a grid with one Tab stop.
-import { useRef, useState, type MouseEvent } from "react";
-import { claimText, hostKey, hostLabel, jobGroup, lastResultShort, lastRunText, launchdScheduleText, nextRunText, scheduleShort, timeText, type JobGroup } from "../hub";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { claimText, hostKey, hostLabel, jobGroup, lastResultShort, launchdScheduleText, nextRunText, scheduleShort, timeText, type JobGroup } from "../hub";
 import type { AdoptedJob, HubJob, Machine } from "../types";
 import type { HubData } from "../useHub";
 import { HostProblems, OfflineLines, FilterChip, hostsOf, unreachable, type HostFilter } from "./HubViews";
-import { ChevronRightIcon, MoreIcon } from "./icons";
+import { AsksIcon, ChevronRightIcon, ClockIcon, FailedIcon, MoreIcon, NotRunIcon, OkIcon, PausedIcon, RunningIcon, StoppedIcon } from "./icons";
+import { Mark, type Tone } from "./Marks";
 import Menu, { MenuItem } from "./Menu";
 import type { DecisionKind, Owned } from "./NeedsDetails";
 import { useRowSlides } from "./motion";
@@ -78,26 +79,69 @@ function StopButton({ busy, name, onPress }: { busy: boolean; name: string; onPr
 /** What failed, as "{job}: could not approve. {reason}". */
 export const VERB: Record<DecisionKind, string> = { approve: "approve", approveChange: "approve the change", dismiss: "dismiss the change", run: "run", stop: "stop", enable: "enable", disable: "disable", remove: "remove", start: "start", sync: "sync", approveSetup: "approve", dismissSetup: "dismiss the request", dismissJob: "dismiss the failure" };
 
-/** Name, dot, the second line and the next run of a row. */
-function texts(r: JobRow, machine: string | null) {
+/** A job's state: its color and its icon. The row and the details say it in words. */
+export type Look = "asks" | "running" | "off" | "failed" | "ok" | "stopped" | "never" | "unloaded";
+const LOOK: Record<Look, [Tone, ReactNode]> = {
+  asks: ["amber", <AsksIcon />],
+  running: ["blue", <RunningIcon />],
+  off: ["dim", <PausedIcon />],
+  failed: ["red", <FailedIcon />],
+  ok: ["green", <OkIcon />],
+  stopped: ["amber", <StoppedIcon />],
+  never: ["dim", <NotRunIcon />],
+  unloaded: ["amber", <AsksIcon />],
+};
+export const When = ({ text }: { text: string }) => <Mark tone="violet" icon={<ClockIcon />}>{text}</Mark>;
+
+/** A shell script that SIGINT or SIGTERM ended, also by Stop, exits with 130 or 143. */
+const adoptedLook = (exit: number): Look => (exit === 0 ? "ok" : exit === 130 || exit === 143 ? "stopped" : "failed");
+const RESULT = { ok: "ok", failed: "failed", other: "stopped" } as const;
+function lookOf(r: JobRow): Look {
   if (r.a) {
     const a = r.a;
-    const state = a.error ? <span className="hot-text">Could not read</span> : !a.loaded ? <span className="warn-text">Not loaded</span> : a.pid != null ? "Running" : "Not running";
-    return { name: claimText(a.label), dot: a.error ? "hot" : a.pid != null ? "run" : "none", label: a.error ? "Unreadable" : a.pid != null ? "Running" : "Not running", sub: [a.schedule && launchdScheduleText(a.schedule), state, a.lastExit != null && `last exit ${a.lastExit}`], next: "" };
+    if (a.error) return "failed";
+    if (!a.loaded) return "unloaded";
+    if (a.pid != null) return "running";
+    // launchd gives no exit code for a job that never ran or that a signal ended.
+    return a.lastExit == null ? "never" : adoptedLook(a.lastExit);
+  }
+  if (r.group === "pending") return "asks";
+  if (r.group === "running") return "running";
+  if (r.group === "off") return "off";
+  const result = lastResultShort(r.j);
+  return result ? RESULT[result.state] : "never";
+}
+export const StateMark = ({ look, children }: { look: Look; children: ReactNode }) => <Mark tone={LOOK[look][0]} icon={LOOK[look][1]}>{children}</Mark>;
+
+/** The last run. A list row has the state's icon at its start, so its words have none. */
+export function ResultMark({ r, inRow = false }: { r: JobRow; inRow?: boolean }) {
+  const mark = (look: Look, text: string) => (inRow ? <Mark tone={LOOK[look][0]}>{text}</Mark> : <StateMark look={look}>{`Last run ${text}`}</StateMark>);
+  if (r.a) {
+    if (r.a.lastExit == null) return null;
+    const look = adoptedLook(r.a.lastExit);
+    // launchd gives no time.
+    return mark(look, `${inRow ? "last run " : ""}${look}${look === "ok" ? "" : ` (exit\u00a0${r.a.lastExit})`}`);
+  }
+  const result = lastResultShort(r.j);
+  return result ? mark(RESULT[result.state], result.text) : inRow ? mark("never", "not run yet") : <StateMark look="never">Not run yet</StateMark>;
+}
+
+/** Name, state, the second line and the next run of a row. */
+function texts(r: JobRow, machine: string | null): { name: string; look: Look; sub: ReactNode[]; next: string } {
+  const last = <ResultMark r={r} inRow />;
+  if (r.a) {
+    const a = r.a;
+    const state = a.error ? <Mark tone="red">Could not read</Mark> : !a.loaded ? <Mark tone="amber">Not loaded</Mark> : a.pid != null ? <Mark tone="blue">Running</Mark> : a.lastExit == null && "Not running";
+    return { name: claimText(a.label), look: lookOf(r), sub: [a.schedule && <When text={launchdScheduleText(a.schedule)} />, state, !a.error && a.lastExit != null && last], next: "" };
   }
   const { j } = r;
-  const result = lastResultShort(j);
-  const failed = !!lastRunText(j)?.failed;
-  const change = j.change && <span className="tag warn">Change waiting</span>;
-  const last = result ? <span className={result.state === "failed" ? "hot-text" : ""}>{result.text}</span> : "not run yet";
+  const change = j.change && <StateMark look="asks">Change waiting</StateMark>;
   const who = j.job.addedBy?.appName;
-  const [dot, label] = r.group === "pending" ? ["warn", "Needs approval"] : r.group === "running" ? ["run", "Running"] : r.group === "off" ? ["off", "Disabled"]
-    : failed ? ["hot", "Last run failed"] : result?.state === "ok" ? ["done", "Last run ok"] : ["none", result ? "Last run stopped" : "Not run yet"];
-  const sub = r.group === "pending" ? [who ? `Added by ${claimText(who)}` : "Added by an agent", "runs only after approval"]
-    : r.group === "running" ? [j.run.lastRunAt && `Started ${timeText(j.run.lastRunAt)}`, change]
-    : r.group === "off" ? ["Disabled", change, j.change ? "stays disabled after approval" : last]
-    : [scheduleShort(j.job.schedule), last, change];
-  return { name: j.job.name, dot, label, sub: [...sub, machine], next: r.group === "scheduled" && j.run.nextRunAt ? nextRunText(j.run.nextRunAt) : "" };
+  const sub = r.group === "pending" ? [<Mark tone="amber">Needs approval</Mark>, who ? `Added by ${claimText(who)}` : "Added by an agent"]
+    : r.group === "running" ? [<Mark tone="blue">{j.run.lastRunAt ? `Running since ${timeText(j.run.lastRunAt)}` : "Running"}</Mark>, change]
+    : r.group === "off" ? [<Mark tone="dim">Disabled</Mark>, change || last]
+    : [change, <When text={scheduleShort(j.job.schedule)} />, last];
+  return { name: j.job.name, look: lookOf(r), sub: [...sub, machine], next: r.group === "scheduled" && j.run.nextRunAt ? nextRunText(j.run.nextRunAt) : "" };
 }
 
 interface ListProps {
@@ -154,10 +198,10 @@ export function Jobs({ d, filter, selected, decs, shown, onSelect, onShow, onSto
               onClick={() => onShow(r.id, false)}
               onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); onShow(r.id, true); } }}>
               <span role="gridcell" className="need-cell">
-                <span className={`dot ${t.dot}`} role="img" aria-label={t.label} />
+                <span className={`state-ico t-${LOOK[t.look][0]}`} aria-hidden="true">{LOOK[t.look][1]}</span>
                 <span className="lrow-main">
-                  <span className="job-top"><b>{t.name}</b>{t.next && <span className="job-next">{t.next}</span>}</span>
-                  <span className="a-sub">{t.sub.filter(Boolean).map((p, k) => <span key={k}>{p}</span>)}</span>
+                  <span className="job-top"><b>{t.name}</b>{t.next && <span className="job-next"><span className="sr-only">Next run </span>{t.next}</span>}</span>
+                  <span className="marks">{t.sub.filter(Boolean).map((p, k) => <span key={k}>{p}</span>)}</span>
                   {failed && (
                     <span className="lrow-sub hot-text" role={shown === r.id ? undefined : "alert"}>Could not {VERB[failed.kind]}{shown !== r.id && `. ${failed.why}`}</span>
                   )}

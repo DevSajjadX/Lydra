@@ -22,7 +22,7 @@ const view = (proposals: ReviewBox[]): ReviewSent => ({
 });
 
 /** Opens the place with its two proposals; `ops` collects what the window sent. */
-async function open() {
+async function open(first = box("a1", "First proposal")) {
   const ops: unknown[] = [];
   const answer = vi.mocked(invoke).getMockImplementation()!;
   vi.mocked(invoke).mockImplementation(async (cmd, args) => {
@@ -32,7 +32,7 @@ async function open() {
     if (cmd !== "review") return answer(cmd, args);
     const { op } = args as { op: { op: string } };
     if (op.op !== "view") ops.push(op);
-    return op.op === "view" ? view([box("a1", "First proposal"), box("b2", "Second proposal")]) : null;
+    return op.op === "view" ? view([first, box("b2", "Second proposal")]) : null;
   });
   // Past the moment in which the pinned buttons ignore a press.
   let now = 0;
@@ -54,6 +54,13 @@ describe("Retro", () => {
     expect(ops).toEqual([]);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply with Claude" })));
     expect(ops).toEqual([{ op: "apply", id: "b2", by: "claude" }]);
+  });
+
+  it("shows every character of the text the owner approves", async () => {
+    window.innerWidth = 1040;
+    const words = "Allow Bash(rm **) and `src/**`, not Bash(** /tmp) or **this**";
+    await open({ ...box("a1", "First proposal"), change: [{ kind: "text", text: words }] });
+    expect(document.querySelector(".change")).toHaveTextContent(words);
   });
 
   it("keeps a typed edit across a poll", async () => {

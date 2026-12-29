@@ -546,9 +546,6 @@ button.fact { cursor: pointer; }
 
 /* ---- Background hub (option A, .claude/samples/hub/gallery.css) ---- */
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
-.dot.off { background: var(--dim); opacity: 0.6; }
-.dot.warn { background: var(--warn); }
-.dot.hot { background: var(--hot); }
 .dot.unread { background: var(--ink); }
 
 .group-h { overflow-wrap: anywhere; font-size: var(--fs-small); font-weight: 600; color: var(--dim); margin: var(--s1) 0 var(--s1) var(--s1); }
@@ -661,8 +658,8 @@ div.run-log { font-family: var(--font); white-space: normal; }
 }
 
 /* Jobs: a change's Was and Now, and the owner's edit form. */
-.kv.diff .was, .kv.diff .now { display: block; }
-.kv.diff .was { color: var(--dim); }
+.kv.diff .was, .kv.diff .now { display: block; border-radius: var(--btn-radius); padding: 2px 6px; margin-inline: -6px; }
+.kv.diff :is(.was, .now) + :is(.was, .now) { margin-top: 2px; }
 .warn-text { color: var(--warn-text); }
 .edit { border: 0; margin: 0; padding: 0; display: grid; gap: var(--s3); min-width: 0; }
 .seg { display: flex; gap: var(--s3); }
@@ -816,17 +813,13 @@ input[role="switch"][aria-disabled="true"] { opacity: 0.5; cursor: default; }
 
 .session:focus-visible { outline-offset: -2px; border-radius: 4px; }
 
-/* Job rows: status dot, then the name and the next run, which moves below a long name. */
+/* Job rows: status icon, then the name and the next run, which moves below a long name. */
 .need.job { min-height: 52px; }
-.job .need-cell > .dot { align-self: flex-start; margin-top: 5px; }
 .job-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); }
 .job-top > b { min-width: 0; }
 .job-next { margin-left: auto; white-space: nowrap; font-size: var(--fs-small); color: var(--dim); }
-.job[aria-current="true"] :is(.a-sub, .job-next) { color: var(--sel-dim); }
-.job .tag { display: inline-block; }
+.job[aria-current="true"] .job-next { color: var(--sel-dim); }
 .needs-grid .group-h { margin: var(--s2) 10px var(--s1); }
-.dot.run { border: 2px solid var(--ink); }
-.dot.none { border: 1.5px solid var(--dim); }
 /* Job details. */
 .status-line { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .status-line > .btn { flex: none; }
@@ -844,8 +837,7 @@ input[role="switch"][aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .sheet-list { min-height: 0; overflow-y: auto; }
 .sheet .check-row { padding: 6px 0; }
 .small-line { display: block; font-size: var(--fs-small); }
-.dot.done { background: var(--dim); }
-/* Day strip. Ticks are scheduled runs, dots manual runs; green ok, red failed, gray still to come. */
+/* Day strip. Ticks are scheduled runs, dots manual runs; green ok, red failed, amber stopped, gray still to come. */
 .strip { display: grid; gap: 2px; }
 .strip-bar { position: relative; height: 12px; border-radius: 3px; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .strip-bar.dense { background: color-mix(in srgb, var(--dim) 35%, transparent); }
@@ -857,7 +849,7 @@ input[role="switch"][aria-disabled="true"] { opacity: 0.5; cursor: default; }
 /* A failure also has its own shape: the bar's whole height, and a square for a manual run. */
 .strip-bar .st.failed { top: 0; width: 4px; height: 12px; margin-left: -2px; }
 .strip-bar .sm.failed { top: 2.5px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 1px; }
-.strip-bar .other { background: var(--dim); }
+.strip-bar .other { background: var(--t-amber); }
 .strip-bar .plan { background: var(--dim); opacity: 0.8; }
 .strip-bar .unknown { background: var(--dim); opacity: 0.8; }
 .strip-bar .snow { top: -2px; width: 2px; height: 16px; margin-left: -1px; background: var(--text); }
@@ -936,19 +928,59 @@ button.fact:active { background: color-mix(in srgb, var(--ink) 8%, transparent);
   :is(.place, .mm-item, .lrow, .acct, .btn, .swatch, .segments > button):focus-visible { outline: 2px solid CanvasText; outline-offset: 2px; }
   input[role="switch"], .track, .dot, .dot-mark, .strip-bar, .swatch, .swatch-mini { forced-color-adjust: none; }
   input[role="switch"], input[role="switch"]:checked, .track, .strip-bar, .swatch, .swatch-mini, .dot, .dot-mark { border: 1px solid ButtonText; }
-  .dot.run { border: 2px solid ButtonText; }
-  .dot.none { border-color: ButtonText; }
 }
 @media (forced-colors: active) and (max-width: 679px) {
   .panes .lrow[aria-current="true"]:not(:focus-visible), .panes .acct[aria-selected="true"]:not(:focus-visible) { outline: none; }
 }
 
+/* The text theme (Marks.tsx). `.marks` is a row's second line: the gap parts its words, no dots. */
+.marks { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 10px; font-size: var(--fs-small); color: var(--dim); min-width: 0; }
+.marks > span { display: inline-flex; align-items: center; }
+.lrow-main > .marks { margin-top: 2px; }
+.details > .marks, .status-line > .marks { font-size: var(--fs-body); }
+.mark { display: inline-flex; align-items: flex-start; gap: 4px; min-width: 0; font-weight: 500; }
+.mark > svg { flex: none; margin-top: calc((1lh - 14px) / 2); }
+.t-red { color: var(--t-red); } .t-amber { color: var(--t-amber); } .t-green { color: var(--t-green); } .t-blue { color: var(--t-blue); }
+.t-violet { color: var(--t-violet); } .t-pink { color: var(--t-pink); } .t-rose { color: var(--t-rose); } .t-dim { color: var(--dim); } .t-ink { color: var(--text); }
+.t-file, .details code, .lrow code { color: var(--t-file); }
+.mark.t-file > span, .details code, .lrow code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.94em; }
+.lrow[aria-current="true"] :is(.marks, .t-dim) { color: var(--sel-dim); }
+.state-ico { display: inline-flex; flex: none; align-self: flex-start; margin-top: 1px; }
+.review-head { display: grid; gap: 6px; }
+.review-head h2 { margin: 0; font-size: var(--fs-title); font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.change { display: grid; gap: var(--s2); }
+.change-old, .change-new, .change-quote { border-radius: var(--btn-radius); padding: var(--s2) 10px; background: var(--group); }
+.change-old, .kv.diff .was { background: color-mix(in srgb, var(--hot) 13%, var(--page)); }
+.change-new, .kv.diff .now { background: color-mix(in srgb, var(--ok) 13%, var(--page)); }
+.change p, .where > span { white-space: pre-wrap; }
+.change-lines > p { margin: 0; min-height: 1lh; }
+.change-file { font-size: var(--fs-small); }
+.folds { display: grid; gap: var(--s2); justify-items: start; }
+.folds > .run-box, .folds > .change { justify-self: stretch; }
+.change-said { display: block; font-size: var(--fs-tag); font-weight: 650; color: var(--dim); }
+.change-old > .change-said { color: var(--t-red); }
+.change-new > .change-said { color: var(--t-green); }
+.where { display: flex; gap: 6px; align-items: baseline; }
+.where > svg { flex: none; color: var(--t-file); align-self: flex-start; margin-top: 2px; }
+.answer { display: flex; gap: var(--s2); padding: var(--s2) 10px; border-radius: var(--btn-radius); background: color-mix(in srgb, currentColor 12%, transparent); }
+.answer > svg { flex: none; margin-top: 2px; }
+.answer p { color: var(--text); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.steps > li { display: flex; gap: 10px; align-items: flex-start; }
+.steps > li > svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+.steps p { color: var(--text); }
+.about-facts > div { display: grid; grid-template-columns: 16px 104px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.about-facts svg { align-self: start; margin-top: 1px; color: var(--dim); }
+.about-facts b, .about-facts span, .about-key span, .about-key .mark { font-size: var(--fs-small); }
+.about-facts b { font-weight: 600; }
+.about-key > div { align-items: start; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
+
 /* Retro */
+.review-tabs { flex-wrap: wrap; }
 .review-tabs > button { flex: 1 1 auto; white-space: nowrap; }
 .review-note { margin: 0; padding: 0 10px; }
 .needs-grid .review-note { margin-bottom: var(--s2); }
 .need-cell b.clamp { -webkit-line-clamp: 3; }
-.review-part > dd + dt, .details .kv.diff .review-part + .review-part { margin-top: var(--s2); }
 .review-modes { flex-wrap: wrap; }
 .review-modes input { accent-color: var(--saffron); }
 input.num { width: 64px; }

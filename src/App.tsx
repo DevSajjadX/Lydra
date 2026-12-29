@@ -17,7 +17,7 @@ import ToolsStep from "./components/ToolsStep";
 import { useDismissedJobs } from "./useDismissedJobs";
 import Settings from "./components/Settings";
 import { HubCallout, HostProblems, NoticeFoot, OfflineLines, machineNotices, startHub, type HostFilter } from "./components/HubViews";
-import { Jobs, JobsTools, jobDecs, jobReadErrors, jobRows, jobTarget, launchdTarget, rowName, subjectOf, VERB, type JobRow } from "./components/Jobs";
+import { Jobs, JobsTools, jobDecs, jobReadErrors, jobRows, jobTarget, launchdTarget, rowName, StateMark, subjectOf, VERB, type JobRow } from "./components/Jobs";
 import JobDetails from "./components/JobDetails";
 import LaunchdSheet from "./components/LaunchdSheet";
 import { HubReadError, NotesList, NotesTools, NotesTop, deleteFail, failedNote, hubReadText, markFail, noteReadErrors, useNotes, type Note } from "./components/Notifications";
@@ -1379,8 +1379,9 @@ export default function App() {
       setReviewTab(t);
       reviewSel.scroll.current = 0;
       reviewSel.setSelected(row ?? null);
-      reviewSel.setChosen(!!row);
+      // Nobody pressed anything: the list or the details stay on screen.
       if (quiet) return;
+      reviewSel.setChosen(!!row);
       if (row) setMoved({ focus: narrow ? ".pane-details .pane-scroll" : rowSelector(`review/${row}`) });
       else if (asks) setMoved({ focus: ".segments [aria-pressed=true]" });
     });
@@ -1804,7 +1805,7 @@ export default function App() {
       <>
         {formBack}
         <Title id="pane-title" className="need-head">{editing ? `Edit ${jobName}` : jobName}</Title>
-        {!editing && jobRow?.j?.change && <span className="tag warn">Change waiting</span>}
+        {!editing && jobRow?.j?.change && <StateMark look="asks">Change waiting</StateMark>}
       </>
     )
     : adding ? <>{formBack}<Title id="pane-title">Add account</Title></> : account && <>{formBack}<AccountHead a={account} as={Title} /></>;
@@ -2097,7 +2098,7 @@ export default function App() {
 
   const reviewView = () => (
     <Review tools={tools} view={review.view} error={review.error} refresh={review.refresh} say={say} tab={reviewTab} onTab={toReviewTab} selected={reviewSel.selected}
-      setSelected={(id) => { reviewSel.setSelected(id); reviewSel.setChosen(false); }} detailsOn={!narrow || reviewSel.chosen} narrow={narrow} open={detailsOpen} onSelect={select} onShow={show}
+      setSelected={(id) => { reviewSel.setSelected(id); reviewSel.setChosen(false); }} detailsOn={!narrow || reviewSel.chosen} picked={reviewSel.chosen} onEngaged={() => reviewSel.setChosen(true)} narrow={narrow} open={detailsOpen} onSelect={select} onShow={show}
       head={<>{detailsOpen && failLine}{layout !== "wide" && head && <div className="pane-head">{head}</div>}</>} foot={failLine}
       hubCallout={<HubCallout d={hub} onChanged={() => { void refreshHub(); void review.refresh(); }} onOpen={() => openMachine(null)} />}
       onMachine={() => openMachine(null)} onNotifications={() => showNotes(null, "job.retro", `review/schedule`)}

@@ -459,6 +459,8 @@ export interface ReviewConfig {
   /** The lowest and highest of each limit, as the script takes them. */
   ranges: Record<keyof ReviewLimits, [number, number]>;
   folders: ReviewFolders;
+  /** Once a week Claude also reads the code of one project. Absent before Retro 1.2.0. */
+  upkeep?: boolean;
   notices: boolean;
   claude: ReviewBrand;
   chatgpt: ReviewBrand;

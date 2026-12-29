@@ -47,10 +47,12 @@ export const NO_DIFF = "There is nothing to approve. Dismiss removes this reques
 
 const WasNow = ({ was, now, mark }: { was?: string; now?: string; mark?: boolean }) => (
   <>
-    {was !== undefined && <span className="was">Was: <CmdText text={was} against={mark ? now : undefined} /></span>}
-    {now !== undefined && <span className="now">Now: <CmdText text={now} against={mark ? was : undefined} /></span>}
+    {was !== undefined && <span className="was"><b className="t-red">Was:</b> <CmdText text={was} against={mark ? now : undefined} /></span>}
+    {now !== undefined && <span className="now"><b className="t-green">Now:</b> <CmdText text={now} against={mark ? was : undefined} /></span>}
   </>
 );
+
+const KIND = { added: "t-green", removed: "t-red", changed: "t-amber" };
 
 /** `open`: the values show from the start, with what differs in them marked. */
 export function DiffList({ lines, open = false }: { lines: DiffLine[]; open?: boolean }) {
@@ -65,13 +67,13 @@ export function DiffList({ lines, open = false }: { lines: DiffLine[]; open?: bo
               <button type="button" className="btn" aria-expanded={values} onClick={() => setValues(!values)}>{values ? "Hide values" : "Show values"}</button>
               {l.env.map((e) => (
                 <span key={e.name} className="env-change">
-                  <span><CmdText text={e.name} /> {e.kind}</span>
+                  <span><CmdText text={e.name} /> <b className={KIND[e.kind]}>{e.kind}</b></span>
                   {values && <WasNow was={e.was} now={e.now} mark={open && e.kind === "changed"} />}
                 </span>
               ))}
             </dd>
           ) : l.code ? <dd className="mono cmd"><WasNow was={l.was} now={l.now} mark={l.mark} /></dd>
-            : <dd>{l.was} <ArrowRightIcon /><span className="sr-only">to</span> {l.now}</dd>}
+            : <dd><span className="t-red">{l.was}</span> <ArrowRightIcon /><span className="sr-only">to</span> <span className="t-green">{l.now}</span></dd>}
         </Fragment>
       ))}
     </dl>
@@ -181,7 +183,7 @@ export function ApprovalBody({ m, spec }: { m: Machine; spec: JobSpec }) {
       <p className="dim small">{m.name ? `It runs on ${m.name}, with the files lydrad can reach there.` : "It runs as you, with your files."} Approve only a command you recognize.</p>
       <div className="box facts">
         <Fact name="Runs on">{hostLabel(m.name)}</Fact>
-        <Fact name="Working folder" mono={!!spec.cwd}>{spec.cwd ? <CmdText text={cmdText([spec.cwd])} /> : "Its own folder"}</Fact>
+        <Fact name="Working folder" mono={!!spec.cwd}>{spec.cwd ? <span className="t-file"><CmdText text={cmdText([spec.cwd])} /></span> : "Its own folder"}</Fact>
         <Fact name="Schedule">{scheduleText(spec.schedule)}{spec.schedule.every ? `, first run ${spec.schedule.every.replace(/^(\d+)([smhd])$/, (_, n: string, u: string) => `${n} ${u === "m" ? "min" : u}`)} after approval` : ""}</Fact>
         <Fact name="Timeout">{timeoutText(spec.timeoutSecs)}</Fact>
         <div className="env">

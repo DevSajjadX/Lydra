@@ -65,7 +65,8 @@ pub fn parse_print(text: &str) -> (Option<String>, Option<u32>, Option<i32>, Opt
         } else if let Some(v) = l.strip_prefix("pid = ") {
             pid = v.trim().parse().ok();
         } else if let Some(v) = l.strip_prefix("last exit code = ") {
-            exit = v.trim().parse().ok();
+            // Some codes carry a name: `78: EX_CONFIG`.
+            exit = v.split(':').next().and_then(|n| n.trim().parse().ok());
         } else if let Some(v) = l.strip_prefix("runs = ") {
             runs = v.trim().parse().ok();
         }

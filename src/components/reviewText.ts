@@ -22,10 +22,6 @@ export const WHO = {
 export const BRANDS: Reviewer[] = ["claude", "chatgpt"];
 export const PROMISE = "Lydra sends your Claude sessions only to Claude, and your ChatGPT sessions only to ChatGPT. Rules you approve and files in your projects can be read by both.";
 export const brandsOn = (c: ReviewConfig) => BRANDS.filter((b) => c[b].on);
-/** The promise as far as it applies: with one brand on, the other's sessions are not read. */
-export const promise = (on: Reviewer[]) => (on.length === 1
-  ? `Lydra sends your ${WHO[on[0]].name} sessions only to ${WHO[on[0]].name}. ${WHO[on[0] === "claude" ? "chatgpt" : "claude"].name} sessions are not read.`
-  : PROMISE);
 /** A list names each item's brand only when it holds both. */
 export const mixed = (list: { by: Reviewer }[]) => new Set(list.map((x) => x.by)).size > 1;
 export const named = (brands: Reviewer[], join = " and ") => brands.map((b) => WHO[b].name).join(join);
@@ -108,8 +104,7 @@ export function fileLabel(files: string[]): string {
 /** The second line of a past run. */
 export function runLine(r: ReviewRun): string {
   const found = count(r.proposals, "proposal");
-  if (r.result === "proposals") return `${found}, limit reached`;
-  if (r.result === "calls") return `${found}, call limit reached`;
+  if (r.result === "proposals" || r.result === "calls") return found;
   if (r.result === "failed") return "Failed";
   if (r.result === "skipped") return r.error ? `Skipped: ${r.error}` : "Skipped";
   if (r.result === "stopped") return "Stopped";
@@ -141,4 +136,22 @@ export function runSentence(r: ReviewRun): string {
   }
 }
 
-export const modeCalls = (mode: ReviewMode, dailyCalls: number) => (mode === "daily" ? `up to ${count(dailyCalls, "call")}` : mode === "weekly" ? "1 call" : "2 calls");
+/** Claude alone looks after the code and tests rules, each in a call of its own. */
+const upkeepOn = (c: ReviewConfig) => c.claude.on && !!c.upkeep && c.folders.workRoots.length > 0;
+export const weeklyCalls = (c: ReviewConfig) => (upkeepOn(c) ? 2 : 1);
+export const monthlyCalls = (c: ReviewConfig) => (c.claude.on ? 3 : 2);
+/** A brand's own numbers: `calls` reads only whether Claude is on. */
+export const forBrand = (c: ReviewConfig, by: Reviewer): ReviewConfig => ({ ...c, claude: { ...c.claude, on: by === "claude" } });
+/** "3", or "Claude 3, ChatGPT 2" where the brands differ. */
+export function eachCalls(c: ReviewConfig, calls: (c: ReviewConfig) => number): string {
+  const all = brandsOn(c).map((by) => [WHO[by].name, calls(forBrand(c, by))] as const);
+  return new Set(all.map(([, n]) => n)).size > 1 ? all.map(([name, n]) => `${name} ${n}`).join(", ") : String(all[0]?.[1] ?? calls(c));
+}
+export function modeCalls(mode: ReviewMode, c: ReviewConfig): string {
+  const n = eachCalls(c, mode === "daily" ? (x) => x.limits.dailyCalls : mode === "weekly" ? weeklyCalls : monthlyCalls);
+  return n === "1" ? "1 call" : /^\d+$/.test(n) ? `up to ${n} calls` : `most calls: ${n}`;
+}
+/** The code it reads, when the weekly look at it is on. */
+export const readsCode = (c: ReviewConfig) => (upkeepOn(c) ? "Once a week, Claude also reads the code of the project you used most." : "");
+/** A month's weekly and monthly calls. */
+export const extraCalls = (c: ReviewConfig) => 4 * weeklyCalls(c) + monthlyCalls(c);

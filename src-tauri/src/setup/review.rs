@@ -70,7 +70,7 @@ pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<V
     }
 
     for (key, label, help) in [
-        ("dailyCalls", "Calls in a daily review", "The most model calls in one daily review, for each of Claude and ChatGPT. One call reads up to 5 sessions. A weekly review adds 1 call, a monthly one 2, and applying a proposal 1."),
+        ("dailyCalls", "Calls in a daily review", "The most model calls in one daily review, for each of Claude and ChatGPT. One call reads up to 5 sessions. A weekly review adds up to 2 calls, a monthly one up to 3, and applying a proposal 1."),
         ("dailyProposals", "Daily proposals", "The most new proposals from a daily review, for each of Claude and ChatGPT."),
         ("weeklyProposals", "Weekly proposals", "The most new proposals from a weekly review, for each of Claude and ChatGPT."),
         ("notesProposals", "Monthly notes proposals", "The most new proposals about notes in a month, for each of Claude and ChatGPT."),

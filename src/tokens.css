@@ -33,6 +33,15 @@
   --saffron-ink: #101012;
   --count: light-dark(#5b5b60, #75746e);
   --ok: light-dark(#15803d, #4ade80);
+  /* The text theme (Marks.tsx): one color for each meaning. Every step reaches 4.5:1 on the page, a box and the selected row. */
+  --t-red: var(--att);
+  --t-amber: light-dark(#7d5500, #e9b44c);
+  --t-green: light-dark(#11692f, #4ade80);
+  --t-blue: light-dark(#1b5fb8, #7cb8ff);
+  --t-violet: light-dark(#6a3fd0, #c4a7ff);
+  --t-pink: light-dark(#96259a, #ee93ee);
+  --t-rose: light-dark(#b3246b, #ff8fc0);
+  --t-file: light-dark(#0b6464, #63d5cf);
   --shadow: light-dark(0 8px 24px rgba(0, 0, 0, 0.14), 0 8px 24px rgba(0, 0, 0, 0.45));
 
   /* The names the screens already use. */

@@ -5,18 +5,19 @@ import { MAC, thisComputer, ThisComputer } from "../system";
 import type { ToolsOp, Keyed, ReviewAnswered, ReviewBox, ReviewData, Reviewer, ReviewPreviews, ReviewView } from "../types";
 import type { Tools } from "../useTools";
 import { isDirty } from "./Discard";
-import { ChevronRightIcon } from "./icons";
-import { Answered, outcomeText, Proposal } from "./ReviewProposals";
+import { ChevronRightIcon, ClockIcon, FailedIcon, FileIcon, LimitsIcon, OkIcon, PausedIcon, RunningIcon } from "./icons";
+import { FileMark, LevelMark, Mark, ModeMark, OutcomeMark, Plain, Rich, RunMark } from "./Marks";
+import { Answered, Proposal } from "./ReviewProposals";
 import { useAct, type ReviewActions } from "./ReviewParts";
 import { RunDetails, type Look } from "./ReviewRuns";
 import { FirstTime, SETUP, SetupDetails, type SetupRow } from "./ReviewSetup";
-import { atText, brandsOn, count, dayLabel, fileLabel, LEVEL, mixed, MODE, modelName, monthLabel, runLine, titleOfBox, troubles, whenText, WHO } from "./reviewText";
+import { atText, brandsOn, count, dayLabel, mixed, MODE, modelName, monthLabel, titleOfBox, troubles, whenText, WHO } from "./reviewText";
 import TwoPane from "./TwoPane";
 import { useRoving } from "./useRoving";
 import { Empty, Failed, Loading } from "./Views";
 
-export type ReviewTab = "proposals" | "answered" | "runs" | "setup";
-const TABS: [ReviewTab, string][] = [["proposals", "Proposals"], ["answered", "Answered"], ["runs", "Runs"], ["setup", "Setup"]];
+export type ReviewTab = "proposals" | "saved" | "answered" | "runs" | "setup";
+const TABS: [ReviewTab, string][] = [["proposals", "Proposals"], ["saved", "Saved"], ["answered", "Answered"], ["runs", "Runs"], ["setup", "Setup"]];
 
 /** The states with tabs, rows and details. */
 export const hasPanes = (v: ReviewView | null) => !!v && !!v.data && (v.state === "on" || v.state === "disabled" || v.state === "older");
@@ -24,10 +25,13 @@ export const hasPanes = (v: ReviewView | null) => !!v && !!v.data && (v.state ==
 const NEXT = "next";
 const NO_LOOK: Look = { preview: null, error: null };
 const rowIds = (data: ReviewData, tab: ReviewTab): string[] =>
-  tab === "proposals" ? [...data.proposals, ...data.saved].map((b) => b.key)
+  tab === "proposals" || tab === "saved" ? data[tab].map((b) => b.key)
     : tab === "answered" ? data.answered.map((a) => a.key)
     : tab === "runs" ? [NEXT, ...data.runs.map((r) => r.key)]
     : Object.keys(SETUP);
+
+/** A review can move a proposal from one to the other. */
+const OTHER = { proposals: "saved", saved: "proposals" } as const;
 
 /** The title of the open row's details. */
 export function reviewHead(v: ReviewView | null, tab: ReviewTab, id: string | null): string | null {
@@ -39,14 +43,17 @@ export function reviewHead(v: ReviewView | null, tab: ReviewTab, id: string | nu
     const r = data.runs.find((x) => x.key === id);
     return r ? `${MODE[r.mode]} review, ${whenText(r.startedAt).replace(/^(Today|Yesterday),/, (d) => d.toLowerCase().slice(0, -1))}` : null;
   }
-  const box = (tab === "answered" ? data.answered : [...data.proposals, ...data.saved]).find((b) => b.key === id);
-  return box ? titleOfBox(box) : null;
+  // The full title stands once, at the top of the details: this bar would cut it.
+  if (tab === "answered") return data.answered.some((a) => a.key === id) ? "Answer" : null;
+  // One that moved while a text was typed is still open.
+  return ![...data[tab], ...data[OTHER[tab]]].some((b) => b.key === id) ? null : tab === "saved" ? "Saved proposal" : "Proposal";
 }
 
-function Row({ id, title, sub, selected, onSelect, onShow }: {
+function Row({ id, title, marks, selected, onSelect, onShow }: {
   id: string;
   title: string;
-  sub: ReactNode[];
+  /** The second line, in the text theme. */
+  marks?: ReactNode;
   selected: boolean;
   onSelect: (id: string) => void;
   onShow: (id: string, focus: boolean) => void;
@@ -58,8 +65,8 @@ function Row({ id, title, sub, selected, onSelect, onShow }: {
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); onShow(id, true); } }}>
       <span role="gridcell" className="need-cell">
         <span className="lrow-main">
-          <b className="clamp">{title}</b>
-          <span className="a-sub">{sub.filter(Boolean).map((s, i) => <span key={i}>{s}</span>)}</span>
+          <b className="clamp"><Rich text={title} /></b>
+          {marks && <span className="marks">{marks}</span>}
         </span>
       </span>
       <span className="need-go" aria-hidden="true"><ChevronRightIcon /></span>
@@ -69,13 +76,13 @@ function Row({ id, title, sub, selected, onSelect, onShow }: {
 
 const Group = ({ title }: { title: string }) => <div role="row"><div role="gridcell"><h2 className="group-h">{title}</h2></div></div>;
 
-function Tabs({ tab, waiting, onTab }: { tab: ReviewTab; waiting: number | null; onTab: (t: ReviewTab) => void }) {
+function Tabs({ tab, counts, onTab }: { tab: ReviewTab; counts: Partial<Record<ReviewTab, number | null>>; onTab: (t: ReviewTab) => void }) {
   const roving = useRoving<HTMLDivElement>(true);
   return (
     <div className="segments review-tabs" role="group" aria-label="Retro" {...roving} onKeyDown={roving.onKeyDown}>
       {TABS.map(([t, label]) => (
         <button key={t} type="button" data-row aria-pressed={tab === t} onClick={() => onTab(t)}>
-          {label}{t === "proposals" && <span className="dim"> {waiting}</span>}
+          {label}{counts[t] != null && <span className="dim"> {counts[t]}</span>}
         </button>
       ))}
     </div>
@@ -91,6 +98,10 @@ interface Props extends ReviewActions {
   selected: string | null;
   /** The list shows the row's details beside it, or in its place. */
   detailsOn: boolean;
+  /** The owner opened the row; the first one shows by itself. */
+  picked: boolean;
+  /** Working in the details counts as opening the row. */
+  onEngaged: () => void;
   narrow: boolean;
   open: boolean;
   setSelected: (id: string | null) => void;
@@ -149,16 +160,22 @@ export default function Review(p: Props) {
     const ids = rowIds(data, tab);
     const was = last.current;
     const at = selected ? ids.indexOf(selected) : -1;
-    const box = tab === "proposals" ? [...data.proposals, ...data.saved].find((b) => b.key === selected) : undefined;
+    const box = tab === "proposals" || tab === "saved" ? data[tab].find((b) => b.key === selected) : undefined;
     last.current = { tab, id: selected, at: at >= 0 ? at : was.at, applying: box?.apply?.state === "applying" };
     if (at >= 0) return;
     if (selected) {
       // A typed text stays on screen with its row gone.
       if (isDirty()) return;
+      // Followed only while its details show. A move also needs a row the owner picked, so a list being read stays.
+      const follow = p.detailsOn && was.tab === tab && was.id === selected;
       // The one that was being applied is followed to its answer.
-      if (was.applying && was.id === selected && data.answered.some((a) => a.key === selected && a.outcome === "applied")) {
+      if (follow && was.applying && data.answered.some((a) => a.key === selected && a.outcome === "applied")) {
         say("Applied.");
         return onTab("answered", selected, true);
+      }
+      if (follow && p.picked && (tab === "proposals" || tab === "saved") && data[OTHER[tab]].some((b) => b.key === selected)) {
+        say(tab === "proposals" ? "Moved to Saved." : "Moved to Proposals.");
+        return onTab(OTHER[tab], selected, true);
       }
       // The row left: the one that took its place.
       setSelected(was.tab === tab && was.id === selected ? ids[Math.min(was.at, ids.length - 1)] ?? null : null);
@@ -218,12 +235,11 @@ export default function Review(p: Props) {
   const waits = (by: Reviewer) => (on.length > 1 ? `${WHO[by].name} reviews are waiting` : "Reviews are waiting");
   const row = { onSelect: p.onSelect, onShow: p.onShow };
   const brandOf = (list: { by: Reviewer }[]) => { const both = mixed(list); return (x: { by: Reviewer }) => (both ? WHO[x.by].name : ""); };
-  const openBoxes = [...data.proposals, ...data.saved];
+  const openBoxes = tab === "saved" ? data.saved : data.proposals;
   const openBrand = brandOf(openBoxes);
   const boxRow = (b: Keyed<ReviewBox>) => (
     <Row key={b.key} id={b.key} title={titleOfBox(b)} selected={selected === b.key} {...row}
-      sub={b.apply ? [openBrand(b), b.apply.state === "applying" ? "Applying…" : <span className="hot-text">Could not apply</span>]
-        : [openBrand(b), LEVEL[b.level], MODE[b.mode], b.date && dayLabel(b.date), fileLabel(b.files)]} />
+      marks={<>{b.apply && (b.apply.state === "applying" ? <Mark tone="blue" icon={<RunningIcon />}>Applying…</Mark> : <Mark tone="red" icon={<FailedIcon />}>Could not apply</Mark>)}<LevelMark level={b.level} /><ModeMark mode={b.mode} /><FileMark files={b.files} />{openBrand(b) && <Plain>{openBrand(b)}</Plain>}{b.date && tab === "proposals" && !openBrand(b) && <Plain>{dayLabel(b.date)}</Plain>}</>} />
   );
 
   // A brand whose files cannot be read shows as empty, so nothing may say that nothing waits.
@@ -231,24 +247,21 @@ export default function Review(p: Props) {
   const blank = unread && !ids.length;
   const lostList = <Failed retry={() => void refresh()}>{view.problem ?? "Lydra can't read the review files."} {tab === "answered" ? "Answers" : "Proposals"} may be missing here.</Failed>;
   let list: ReactNode;
-  if (tab === "proposals") {
+  if (tab === "proposals" || tab === "saved") {
     list = blank ? lostList : !ids.length ? (
-      <Empty title="No proposals wait">
-        <p className="dim">{view.state === "on" && view.nextRunAt && !data.noSettings ? `The next review runs ${atText(view.nextRunAt)}.` : "No review runs now."}</p>
+      <Empty title={tab === "saved" ? "Nothing is saved" : "No proposals wait"}>
+        <p className="dim">{tab === "saved" ? "Proposals over your limit come here." : view.state === "on" && view.nextRunAt && !data.noSettings ? `The next review runs ${atText(view.nextRunAt)}.` : "No review runs now."}</p>
       </Empty>
     ) : (
       <>
-        {data.proposals.length > 0 && <Group title="Waiting" />}
-        {data.proposals.map(boxRow)}
-        {data.saved.length > 0 && <Group title="Saved for later" />}
-        {data.saved.length > 0 && <div role="row"><div role="gridcell"><p className="dim small review-note">These were over your limit. {mixed(data.saved) ? "The next Claude and ChatGPT reviews that read sessions each rank their own again" : "The next review that reads sessions ranks them again"}, highest level first.</p></div></div>}
-        {data.saved.map(boxRow)}
+        {tab === "saved" && <div role="row"><div role="gridcell"><p className="dim small review-note">Over your limit. {view.state === "on" ? "The next review that reads sessions ranks them again, highest level first." : !readOnly && "You can answer them at any time."}</p></div></div>}
+        {openBoxes.map(boxRow)}
       </>
     );
   } else if (tab === "answered") {
     const brand = brandOf(data.answered);
     const answer = (a: Keyed<ReviewAnswered>) => (
-      <Row key={a.key} id={a.key} title={titleOfBox(a)} selected={selected === a.key} sub={[brand(a), outcomeText(a), dayLabel(a.at)]} {...row} />
+      <Row key={a.key} id={a.key} title={titleOfBox(a)} selected={selected === a.key} marks={<><OutcomeMark a={a} /><FileMark files={a.files} />{brand(a) && <Plain>{brand(a)}</Plain>}<Plain>{dayLabel(a.at)}</Plain></>} {...row} />
     );
     list = blank ? lostList : !ids.length ? <Empty title="Nothing answered yet" /> : data.answered.flatMap((a, i) => {
       const month = monthLabel(a.at);
@@ -263,33 +276,36 @@ export default function Review(p: Props) {
         <Group title={data.running ? "Now" : "Waiting"} />
         <Row id={NEXT} selected={selected === NEXT} {...row}
           title={data.running ? "Running" : "Next review"}
-          sub={data.running ? [brand(data.running) || (on.length > 1 ? WHO[data.running.by].name : ""), MODE[data.running.mode], `started ${atText(data.running.startedAt)}`]
-            : [view.state === "on" && view.nextRunAt && !data.noSettings ? atText(view.nextRunAt) : "Not planned", waiting ? `${count(waiting, "session")} ${waiting === 1 ? "waits" : "wait"}` : ""]} />
+          marks={data.running
+            ? <><Mark tone="blue" icon={<RunningIcon />}>{`Started ${atText(data.running.startedAt)}`}</Mark><ModeMark mode={data.running.mode} />{on.length > 1 && <span>{WHO[data.running.by].name}</span>}</>
+            : <><Mark tone="violet" icon={<ClockIcon />}>{view.state === "on" && view.nextRunAt && !data.noSettings ? atText(view.nextRunAt) : "Not planned"}</Mark>{waiting > 0 && <span>{count(waiting, "session")} {waiting === 1 ? "waits" : "wait"}</span>}</>} />
         {data.runs.length > 0 && <Group title="Past runs" />}
         {data.runs.map((r) => (
           <Row key={r.key} id={r.key} title={whenText(r.startedAt)} selected={selected === r.key} {...row}
-            sub={[brand(r), MODE[r.mode], r.result === "failed" ? <span className="hot-text">Failed</span> : runLine(r)]} />
+            marks={<><RunMark r={r} /><ModeMark mode={r.mode} />{brand(r) && <span>{brand(r)}</span>}</>} />
         ))}
       </>
     );
   } else {
     const c = data.config;
     const out = stuck.find((x) => x.signedOut);
-    const bad = (text: string) => <span className="hot-text">{text}</span>;
-    const brandSub = (by: Reviewer) => data.noSettings ? bad("Can't be read") : !c[by].on ? "Off"
+    const bad = (text: string) => <Mark tone="red" icon={<FailedIcon />}>{text}</Mark>;
+    const good = (text: string) => <Mark tone="green" icon={<OkIcon />}>{text}</Mark>;
+    const idle = (text: string) => <Mark tone="dim" icon={<PausedIcon />}>{text}</Mark>;
+    const brandSub = (by: Reviewer) => data.noSettings ? bad("Can't be read") : !c[by].on ? idle("Off")
       : view.brands?.[by].signedIn === false ? bad("Signed out")
       : stuck.some((x) => x.by === by) ? bad("Can't run")
-      : `${modelName(by, c[by].model)}, ${c[by].effort} effort`;
+      : <>{good("On")}<span>{modelName(by, c[by].model)}, {c[by].effort} effort</span></>;
     const sub: Record<SetupRow, ReactNode> = {
-      status: readOnly ? "Older version" : view.state === "disabled" ? "Disabled" : out ? bad(`${WHO[out.by].name} is signed out`) : data.noSettings ? bad("Settings can't be read") : stuck.length ? bad(waits(stuck[0].by)) : "On",
+      status: readOnly ? <Mark tone="amber" icon={<ClockIcon />}>Older version</Mark> : view.state === "disabled" ? idle("Disabled") : out ? bad(`${WHO[out.by].name} is signed out`) : data.noSettings ? bad("Settings can't be read") : stuck.length ? bad(waits(stuck[0].by)) : good("On"),
       claude: brandSub("claude"),
       chatgpt: brandSub("chatgpt"),
-      schedule: view.time ? `Every day at ${view.time}` : "Not set",
-      limits: data.noSettings ? bad("Can't be read") : `${count(c.limits.dailyCalls, "call")}, ${count(c.limits.dailyProposals, "proposal")} a day${on.length > 1 ? " each" : ""}`,
-      reads: data.noSettings ? bad("Can't be read") : `${count(c.folders.workRoots.length, "project folder")}, ${count(c.folders.skillRoots.length, "skill folder")}`,
+      schedule: view.time ? <Mark tone="violet" icon={<ClockIcon />}>{`Every day at ${view.time}`}</Mark> : <Mark tone="amber" icon={<ClockIcon />}>Not set</Mark>,
+      limits: data.noSettings ? bad("Can't be read") : <Mark tone="ink" icon={<LimitsIcon />}>{`${count(c.limits.dailyCalls, "call")}, ${count(c.limits.dailyProposals, "proposal")} a day${on.length > 1 ? " each" : ""}`}</Mark>,
+      reads: data.noSettings ? bad("Can't be read") : <Mark tone="ink" icon={<FileIcon />}>{`${count(c.folders.workRoots.length, "project folder")}, ${count(c.folders.skillRoots.length, "skill folder")}`}</Mark>,
       about: "What it does, reads and costs",
     };
-    list = (Object.keys(SETUP) as SetupRow[]).map((k) => <Row key={k} id={k} title={SETUP[k]} sub={[sub[k]]} selected={selected === k} {...row} />);
+    list = (Object.keys(SETUP) as SetupRow[]).map((k) => <Row key={k} id={k} title={SETUP[k]} marks={sub[k]} selected={selected === k} {...row} />);
   }
 
   let details: ReactNode = null;
@@ -302,16 +318,16 @@ export default function Review(p: Props) {
       const run = data.runs.find((r) => r.key === id);
       if (run || id === NEXT) {
         details = <RunDetails key={id} data={data} run={run} nextRunAt={data.noSettings ? null : view.nextRunAt} canRun={view.state === "on" && !data.noSettings} readOnly={readOnly} {...actions}
-          look={look} onLook={() => void preview()} onProposals={() => onTab("proposals")} onLimits={() => onTab("setup", "limits")} />;
+          look={look} onLook={() => void preview()} onProposals={() => onTab(data.proposals.length ? "proposals" : data.saved.length ? "saved" : "answered")} onLimits={() => onTab("setup", "limits")} />;
       }
     } else if (tab === "answered") {
       const item = data.answered.find((a) => a.key === id);
       if (item) details = <Answered key={id} item={item} brand={mixed(data.answered)} readOnly={readOnly} {...actions} />;
     } else {
-      const box = [...data.proposals, ...data.saved].find((b) => b.key === id) ?? (kept.current?.key === id ? kept.current : undefined);
+      const box = openBoxes.find((b) => b.key === id) ?? (kept.current?.key === id ? kept.current : undefined);
       if (box) {
         kept.current = box;
-        details = <Proposal key={id} box={box} brand={mixed(openBoxes)} readOnly={readOnly} {...actions} />;
+        details = <Proposal key={id} box={box} onEngaged={p.onEngaged} brand={mixed(openBoxes)} readOnly={readOnly} {...actions} />;
       }
     }
   }
@@ -322,7 +338,7 @@ export default function Review(p: Props) {
       label={reviewHead(view, tab, selected) ? "Details" : undefined}
       top={(
         <div className="list-top">
-          <Tabs tab={tab} waiting={data.proposals.length || !unread ? data.proposals.length : null} onTab={onTab} />
+          <Tabs tab={tab} counts={{ proposals: data.proposals.length || !unread ? data.proposals.length : null, saved: data.saved.length || !unread ? data.saved.length : null }} onTab={onTab} />
           {(readOnly && tab !== "setup") && (
             <p className="dim small review-note">Read only until you move it. <button type="button" className="show-in" onClick={() => onTab("setup", "status")}>Move it to Lydra<ChevronRightIcon /></button></p>
           )}

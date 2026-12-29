@@ -1,7 +1,7 @@
 // The details of one job: what there is to know, the pinned actions, the edit form and the remove question.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as api from "../api";
-import { cmdText, dayStrip, envName, hostKey, hostLabel, lastResultShort, lastRunText, launchdScheduleText, nextRunText, scheduleText, timeText, timeoutText } from "../hub";
+import { cmdText, dayStrip, envName, hostKey, hostLabel, lastRunText, launchdScheduleText, nextRunText, scheduleShort, scheduleText, timeText, timeoutText } from "../hub";
 import type { AdoptedJob, HubJob, LogTimeFormat, Machine } from "../types";
 import type { HubData } from "../useHub";
 import { JobNotifications } from "./ChannelParts";
@@ -11,7 +11,7 @@ import { LogBlock, ownerBlock, unreachable, useLog } from "./HubViews";
 import { MoreIcon } from "./icons";
 import { EditForm } from "./JobChange";
 import { ApprovalBody, CLAIMS_NOTE, ChangeBody, Changed, RunOutput, Since, Stale, cap, diffOf, hasClaims, reviewed, useReviewed, whoName } from "./JobDecision";
-import { decsOf, jobDecs, jobRows, jobTarget, launchdTarget, rowName, type JobRow } from "./Jobs";
+import { decsOf, jobDecs, jobRows, jobTarget, launchdTarget, rowName, ResultMark, StateMark, When, type JobRow } from "./Jobs";
 import Menu, { MenuItem } from "./Menu";
 import type { DecisionKind, Owned } from "./NeedsDetails";
 import { Pane } from "./TwoPane";
@@ -191,16 +191,19 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, dismissed, onRestore
     </>
   );
 
-  const result = lastResultShort(j);
-  const next = j.job.state === "enabled" && j.run.nextRunAt ? ` · next ${nextRunText(j.run.nextRunAt)}` : "";
-  const status = busy === "disable" ? "Disabling…"
-    : j.running ? `Running since ${timeText(j.run.lastRunAt)}`
-    : starting ? "Starting…"
-    : failed ? `${lastRunText(j)!.text.replace(/^Last run failed/, "Failed")}${next}`
-    : off ? `Disabled${result ? ` · last run ${result.text}` : ""}`
-    : `${result ? `Last run ${result.text}` : "Not run yet"}${next}`;
+  const next = j.job.state === "enabled" && j.run.nextRunAt ? `Next ${nextRunText(j.run.nextRunAt)}` : "";
+  const status = (
+    <p className="marks">
+      {busy === "disable" ? <StateMark look="off">Disabling…</StateMark>
+        : j.running ? <StateMark look="running">{`Running since ${timeText(j.run.lastRunAt)}`}</StateMark>
+        : starting ? <StateMark look="running">Starting…</StateMark>
+        : failed ? <StateMark look="failed">{lastRunText(j)!.text.replace(/^Last run failed/, "Failed")}</StateMark>
+        : <>{off && <StateMark look="off">Disabled</StateMark>}<ResultMark r={row} /></>}
+      {next && !j.running && !starting && busy !== "disable" && <When text={next} />}
+    </p>
+  );
   const env = Object.keys(spec.env);
-  const folder = spec.cwd ? <CmdText text={cmdText([spec.cwd])} /> : "Its own folder";
+  const folder = spec.cwd ? <span className="t-file"><CmdText text={cmdText([spec.cwd])} /></span> : "Its own folder";
   const channels = (
     <div className="job-channels">
       {m.name && <JobNotifications d={d} host={null} from={m.name} name={name} online onOpen={onEngaged} onAdd={() => onAddChannel(null)} />}
@@ -229,18 +232,23 @@ function HubDetails({ row, m, j, d, fmt, multi, decs, said, dismissed, onRestore
           </>
         )}
         {r.since.length > 0 && <Since key={reviewed(r.shown)} lines={r.since} />}
-        {pending ? <ApprovalBody m={m} spec={spec} /> : (
+        {pending ? (
+          <>
+            <p className="marks"><StateMark look="asks">Needs approval</StateMark><When text={scheduleShort(spec.schedule)} /></p>
+            <ApprovalBody m={m} spec={spec} />
+          </>
+        ) : (
           <>
             {change && (
               <>
                 <ChangeBody m={m} job={spec} change={change} />
                 <div className="status-line">
-                  <p className={failed ? "hot-text" : ""}>{status}</p>
+                  {status}
                   <Guarded state={runState} label={runLabel} off={runOff} wait={!!busy || starting} onPress={runPress} />
                 </div>
               </>
             )}
-            {!change && <p className={failed ? "hot-text" : ""}>{status}</p>}
+            {!change && status}
             {failed && dismissed && (
               <div>
                 <p className="dim">You dismissed this in Needs You. It comes back there if the job fails in another way, or works and then fails again.</p>
@@ -315,11 +323,24 @@ function LaunchdDetails({ row, a, fmt, decs, onDecide, onChoose }: Props & { row
       <div className="details">
         {a.error ? (
           <>
-            <p className="hot-text">Could not read this launchd job: {a.error}</p>
+            <p className="marks"><StateMark look="failed">Could not read</StateMark></p>
+            <p>{a.error}</p>
             <div><button type="button" className="btn" onClick={onChoose}>Choose launchd jobs…</button></div>
           </>
         )
-          : <p className={a.loaded ? "" : "warn-text"}>{!a.loaded ? "launchd hasn't loaded this job. Load it with launchctl, then start it here." : [running ? "Running" : "Not running", a.runs != null && `${a.runs} runs`, a.lastExit != null && `last exit\u00a0${a.lastExit}`].filter(Boolean).join(" · ")}</p>}
+          : !a.loaded ? (
+            <>
+              <p className="marks"><StateMark look="unloaded">Not loaded</StateMark></p>
+              <p>launchd hasn't loaded this job. Load it with launchctl, then start it here.</p>
+            </>
+          )
+          : (
+            <p className="marks">
+              {running ? <StateMark look="running">Running</StateMark> : busy ? <StateMark look="running">Starting…</StateMark> : a.lastExit == null && <StateMark look="never">Not running</StateMark>}
+              {(!busy || running) && <ResultMark r={row} />}
+              {a.runs != null && <span>{a.runs === 1 ? "1 run" : `${a.runs} runs`}</span>}
+            </p>
+          )}
         <section aria-label="Output">
           <h3>Output</h3>
           <LogBlock log={log} fmt={fmt} />

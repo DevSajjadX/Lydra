@@ -1,22 +1,43 @@
 // The details of one proposal (waiting or saved) and of one answered proposal.
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import type { ReviewAnswered, ReviewBox } from "../types";
 import { claimText, cmdText } from "../hub";
 import { CmdText } from "./CmdText";
 import { passDirty, useDirty } from "./Discard";
-import { Fact, Fold } from "./Facts";
+import { Fold } from "./Facts";
+import { FailedIcon, FileIcon, RunningIcon } from "./icons";
+import { LevelMark, Mark, ModeMark, OUTCOME, outcomeOf, Plain, Rich } from "./Marks";
 import { Btn, Section, useAct, useReturnFocus, type ReviewActions } from "./ReviewParts";
-import { dayLabel, LEVEL, LEVEL_MEANS, MODE, titleOfBox, WHO } from "./reviewText";
+import { count, dayLabel, LEVEL, LEVEL_MEANS, titleOfBox, WHO } from "./reviewText";
 import { Pane } from "./TwoPane";
 
-/** A heading of this length can be cut at its two lines, so the details repeat it in full. */
-const LONG_TITLE = 60;
 /** The text of a proposal comes from a model that read sessions: hidden characters show before it is applied. */
 const Files = ({ list }: { list: string[] }) => <>{list.map((f, i) => <span key={i}>{i > 0 && ", "}<CmdText text={cmdText([f], /^[A-Za-z0-9_@%+=:,./~-]+$/)} /></span>)}</>;
 
-const CHANGE_LABEL = { text: "Change", old: "Old text", new: "New text", quote: "Quote" } as const;
+const SAID = { old: "Remove", new: "Add", quote: "Quote" } as const;
 
-function Body({ box, brand, waiting = false }: { box: ReviewBox; brand: boolean; waiting?: boolean }) {
+/** What it is, at a glance, then its name. */
+const Head = ({ box, brand, children }: { box: ReviewBox; brand: boolean; children?: ReactNode }) => (
+  <header className="review-head">
+    <span className="marks">{children}<LevelMark level={box.level} /><ModeMark mode={box.mode} />{brand && <Plain>{WHO[box.by].name}</Plain>}{box.date && <Plain>Found {box.date.split("-").length > 2 ? "" : "in "}{dayLabel(box.date)}</Plain>}</span>
+    <h2 dir="auto"><Rich text={titleOfBox(box)} raw /></h2>
+    <p className="dim small">{LEVEL[box.level]}: {LEVEL_MEANS[box.level][0].toLowerCase() + LEVEL_MEANS[box.level].slice(1)}</p>
+  </header>
+);
+
+const Changes = ({ list }: { list: ReviewBox["change"] }) => (
+  <div className="change">
+    {list.map((c, i) => c.kind === "text" ? <p key={i} dir="auto"><Rich text={c.text} raw /></p> : (
+      <div key={i} className={`change-${c.kind}`}>
+        <span className="change-said">{SAID[c.kind]}</span>
+        <p dir="auto"><Rich text={c.text} raw /></p>
+      </div>
+    ))}
+  </div>
+);
+
+/** `written`: what the file got, in place of the proposal's own text. */
+function Body({ box, waiting = false, written }: { box: ReviewBox; waiting?: boolean; written?: ReactNode }) {
   return (
     <>
       {box.edits.length > 0 && (
@@ -25,40 +46,19 @@ function Body({ box, brand, waiting = false }: { box: ReviewBox; brand: boolean;
           {waiting && <p className="dim small">Apply follows your words over the text below.</p>}
         </Section>
       )}
-      {box.change.length > 0 && (
-        <Section title="Change">
-          <div className="box">
-            <dl className="kv diff">
-              {box.change.map((c, i) => (
-                <div key={i} className="review-part">
-                  <dt>{CHANGE_LABEL[c.kind]}</dt>
-                  <dd dir="auto"><span className={c.kind === "old" ? "was" : "now"}>{claimText(c.text)}</span></dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </Section>
-      )}
+      {written ?? (box.change.length > 0 && <Section title="Change"><Changes list={box.change} /></Section>)}
       {box.where.length > 0 && (
         <Section title="Where">
-          <div className="box">{box.where.map((w, i) => <p key={i} className="mono cmd"><CmdText text={claimText(w)} /></p>)}</div>
+          {box.where.map((w, i) => <p key={i} className="where"><FileIcon /><span><Rich text={w} raw /></span></p>)}
         </Section>
       )}
-      {box.why.length > 0 && <Section title="Why">{box.why.map((w, i) => <p key={i} dir="auto">{claimText(w)}</p>)}</Section>}
-      <Section title="About">
-        <div className="box facts">
-          <Fact name="Level">{LEVEL[box.level]}: {LEVEL_MEANS[box.level].toLowerCase()}</Fact>
-          {brand && <Fact name="Sessions">{WHO[box.by].name}</Fact>}
-          {box.mode && <Fact name="Found by">{box.mode === "notes" ? "Monthly review, notes" : `${MODE[box.mode]} review`}</Fact>}
-          {box.date && <Fact name="Found on">{dayLabel(box.date)}</Fact>}
-        </div>
-      </Section>
+      {box.why.length > 0 && <Section title="Why">{box.why.map((w, i) => <p key={i} dir="auto"><Rich text={w} /></p>)}</Section>}
     </>
   );
 }
 
 /** `brand`: the list holds both, so the details name it too. */
-export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & { box: ReviewBox; brand: boolean; readOnly: boolean }) {
+export function Proposal({ box, brand, readOnly, onEngaged, ...actions }: ReviewActions & { box: ReviewBox; brand: boolean; readOnly: boolean; onEngaged: () => void }) {
   const { by } = box;
   const [mode, setMode] = useState<"apply" | "edit" | "dismiss" | null>(null);
   const [words, setWords] = useState("");
@@ -72,6 +72,9 @@ export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & {
   useEffect(() => {
     if (applying) setMode(null);
   }, [applying]);
+  useEffect(() => {
+    if (mode) onEngaged();
+  }, [mode]);
 
   const saveEdit = async () => {
     if (!words.trim()) return;
@@ -118,8 +121,9 @@ export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & {
     <div ref={form} className="pane-form">
     <Pane arm={`${box.id}/${mode}/${applying}`} note={note} action={action}>
       <div className="details">
-        {/* The heading clamps at two lines: a long title stands here in full. */}
-        {title.length > LONG_TITLE && <p><b>{title}</b></p>}
+        <Head box={box} brand={brand}>
+          {applying ? <Mark tone="blue" icon={<RunningIcon />}>Applying…</Mark> : failed && <Mark tone="red" icon={<FailedIcon />}>Could not apply</Mark>}
+        </Head>
         {readOnly && <p className="dim">Read only until you move it to Lydra.</p>}
         {box.cannotApply && !readOnly && <p className="warn-text">{box.cannotApply} You can still edit or dismiss it.</p>}
         {mode === "edit" && (
@@ -129,38 +133,104 @@ export function Proposal({ box, brand, readOnly, ...actions }: ReviewActions & {
             <span id="review-edit-hint" className="hint">Apply follows your words over the text below.</span>
           </form>
         )}
-        <Body box={box} brand={brand} waiting />
+        <Body box={box} waiting />
       </div>
     </Pane>
     </div>
   );
 }
 
-function Diff({ diff }: { diff: string }) {
+interface Written { file: string; kind: "old" | "new"; lines: string[] }
+/** The removed and added runs of a unified diff. Null when it can't be read, so the raw lines stand in. */
+function writtenOf(diff: string): Written[] | null {
+  const out: Written[] = [];
+  let file = "", left = [0, 0];
+  for (const line of diff.replace(/\n$/, "").split("\n")) {
+    if (left[0] <= 0 && left[1] <= 0) {
+      const at = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(line);
+      if (at) { left = [Number(at[1] ?? 1), Number(at[2] ?? 1)]; out.push({ file, kind: "old", lines: [] }); }
+      else if (line.startsWith("+++ ")) file = line.slice(4);
+      else if (!line.startsWith("--- ") && !line.startsWith("\\")) return null;
+      continue;
+    }
+    const last = out[out.length - 1];
+    if (line[0] === "-" || line[0] === "+") {
+      const kind = line[0] === "-" ? "old" : "new";
+      left[kind === "old" ? 0 : 1]--;
+      if (last.kind === kind) last.lines.push(line.slice(1));
+      else out.push({ file, kind, lines: [line.slice(1)] });
+    } else if (line[0] === " " || line === "") {
+      left = [left[0] - 1, left[1] - 1];
+      out.push({ file, kind: "old", lines: [] });
+    } else if (line[0] !== "\\") return null;
+  }
+  const runs = out.filter((x) => x.lines.length);
+  return runs.length && !left[0] && !left[1] ? runs : null;
+}
+
+const Raw = ({ diff }: { diff: string }) => (
+  <div className="run-box mono">
+    <Fold lines={40}>
+      {diff.replace(/\n$/, "").split("\n").map((line, i) => {
+        // The two header lines of a file start with three marks and a space.
+        const head = /^(\+\+\+|---) /.test(line);
+        const kind = head ? undefined : line[0] === "+" ? "add" : line[0] === "-" ? "del" : undefined;
+        return <span key={i} className={kind && `diff-${kind}`}>{kind && <span className="sr-only">{kind === "add" ? "Added: " : "Removed: "}</span>}{claimText(line)}</span>;
+      })}
+    </Fold>
+  </div>
+);
+
+const Folded = ({ name, children }: { name: string; children: ReactNode }) => {
+  const [open, setOpen] = useState(false);
   return (
-    <Section title="File changes">
-      <div className="run-box mono">
+    <>
+      <button type="button" className="show-in" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"} {name}</button>
+      {open && children}
+    </>
+  );
+};
+
+/** What was really written to the files. The raw lines and an edited suggestion stay one press away. */
+function WrittenChange({ item, diff }: { item: ReviewAnswered; diff: string }) {
+  const runs = writtenOf(diff);
+  const many = item.files.length > 1 || new Set(runs?.map((x) => x.file)).size > 1;
+  return (
+    <Section title="What changed">
+      {runs ? (
         <Fold lines={40}>
-        {diff.replace(/\n$/, "").split("\n").map((line, i) => {
-          // The two header lines of a file start with three marks and a space.
-          const head = /^(\+\+\+|---) /.test(line);
-          const kind = head ? undefined : line[0] === "+" ? "add" : line[0] === "-" ? "del" : undefined;
-          return <span key={i} className={kind && `diff-${kind}`}>{kind && <span className="sr-only">{kind === "add" ? "Added: " : "Removed: "}</span>}{line}</span>;
-        })}
+          <div className="change">
+            {runs.map((x, i) => (
+              <Fragment key={i}>
+                {many && x.file !== runs[i - 1]?.file && <p className="change-file"><code>{claimText(x.file)}</code></p>}
+                <div className={`change-${x.kind}`}>
+                  <span className="change-said">{x.kind === "old" ? "Removed" : "Added"}</span>
+                  {x.lines.every((l) => l === "") ? <p>{count(x.lines.length, "empty line")}</p>
+                    : <div className="change-lines">{x.lines.map((l, j) => <p key={j} dir="auto"><Rich text={l} raw /></p>)}</div>}
+                </div>
+              </Fragment>
+            ))}
+          </div>
         </Fold>
+      ) : <Raw diff={diff} />}
+      <div className="folds">
+        {runs && <Folded name="raw lines"><Raw diff={diff} /></Folded>}
+        {item.edits.length > 0 && item.change.length > 0 && <Folded name="Retro's own suggestion"><Changes list={item.change} /></Folded>}
       </div>
     </Section>
   );
 }
 
-const OUTCOME = { applied: "Applied", dropped: "Dismissed", undone: "Undone" } as const;
-export const outcomeText = (a: ReviewAnswered) => OUTCOME[a.outcome];
+/** The owner's own answer: without the proposal's ID, and not the words Lydra wrote itself. */
+const saidOf = ({ id, words }: ReviewAnswered) => (/^(applied|dismissed|undone) in Lydra$/.test(words) ? "" : words.startsWith(id) ? words.slice(id.length).replace(/^[\s:,]+/, "") : words);
 
 export function Answered({ item, brand, readOnly, ...actions }: ReviewActions & { item: ReviewAnswered; brand: boolean; readOnly: boolean }) {
   const [confirm, setConfirm] = useState<"undo" | null>(null);
   const act = useAct(actions);
   useReturnFocus(confirm);
   const can = item.cannotUndo === null && !readOnly;
+  const [text, tone, icon] = OUTCOME[outcomeOf(item)];
+  const said = saidOf(item);
   return (
     <Pane arm={`${item.id}/${item.outcome}/${confirm}`}
       note={act.error ? <p className="hot-text" role="alert">{act.error}</p> : can && confirm ? <p>This takes back only this change in <Files list={item.files} />. Later changes stay.</p> : undefined}
@@ -171,12 +241,17 @@ export function Answered({ item, brand, readOnly, ...actions }: ReviewActions & 
         </>
       ) : <Btn key="undo" data-opens="undo" busy={act.busy === "undo"} onClick={() => setConfirm("undo")}>Undo</Btn>}>
       <div className="details">
-        {titleOfBox(item).length > LONG_TITLE && <p><b>{titleOfBox(item)}</b></p>}
-        <p>{OUTCOME[item.outcome]} on {dayLabel(item.at)}.{item.outcome === "applied" && item.diff ? " Lydra kept a copy of the old file." : item.outcome === "undone" && item.diff ? " These changes are no longer in the file." : ""}</p>
-        {item.words && item.words !== "applied in Lydra" && item.words !== "dismissed in Lydra" && item.words !== "undone in Lydra" && <p className="dim">{item.words}</p>}
-        {item.cannotUndo && item.outcome === "applied" && <p className="dim">{item.cannotUndo}</p>}
-        {item.diff && <Diff diff={item.diff} />}
-        <Body box={item} brand={brand} />
+        <Head box={item} brand={brand} />
+        <div className={`answer t-${tone}`}>
+          {icon}
+          <div>
+            <b>{text} on {dayLabel(item.at)}</b>
+            {said && <p dir="auto">You said: {claimText(said)}</p>}
+            {item.outcome === "undone" && item.diff && <p>These changes are no longer in the file.</p>}
+            {item.outcome === "applied" && (item.cannotUndo ?? (item.diff && "Lydra kept a copy of the old file.")) && <p>{item.cannotUndo ?? "Lydra kept a copy of the old file."}</p>}
+          </div>
+        </div>
+        <Body box={item} written={item.diff ? <WrittenChange item={item} diff={item.diff} /> : undefined} />
       </div>
     </Pane>
   );

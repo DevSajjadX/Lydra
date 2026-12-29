@@ -1,13 +1,15 @@
 // The Setup tab's details, and the first-time screen.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import * as api from "../api";
 import { thisComputer } from "../system";
 import type { ReviewBrand, ReviewConfig, ReviewFolders, ReviewLimits, ReviewModels, ReviewPatch, Reviewer, ReviewRun, ReviewView } from "../types";
 import { useDirty } from "./Discard";
 import { Fact, PlaceLink } from "./Facts";
+import { ClockIcon, CostIcon, EditedIcon, FailedIcon, FileIcon, FindsIcon, LimitIcon, MissIcon, NeverIcon, OkIcon, PausedIcon, PowerIcon, PrivateIcon, ReadsIcon, StoredIcon } from "./icons";
+import { LevelMark, Mark, ModeMark } from "./Marks";
 import { BrandDetails } from "./ReviewModel";
 import { Btn, range, SavedField, Section, useAct, useReturnFocus, type ReviewActions } from "./ReviewParts";
-import { atText, BRANDS, brandsOn, LEVEL_MEANS, modelName, named, PROMISE, promise, troubles, whenText, WHO } from "./reviewText";
+import { atText, BRANDS, brandsOn, eachCalls, extraCalls, LEVEL_MEANS, LEVELS, modelName, monthlyCalls, named, PROMISE, readsCode, troubles, weeklyCalls, whenText, WHO } from "./reviewText";
 import { SetupWithAgent } from "./SetupWithAgent";
 import { Pane } from "./TwoPane";
 import { Callout } from "./Views";
@@ -24,42 +26,66 @@ export const DEFAULT_CONFIG: ReviewConfig = {
   chatgpt: { on: false, model: "sol", effort: "medium" },
 };
 
-/** The most calls a month: the daily limit every day, plus about 6 weekly and monthly ones, in tens. */
-export const mostCalls = (dailyCalls: number) => Math.round((dailyCalls * 30 + 6) / 10) * 10;
-const usualCalls = (dailyCalls: number) => Math.min(96, mostCalls(dailyCalls));
+const tens = (n: number) => Math.round(n / 10) * 10;
+/** The most calls a month for each brand: the daily limit every day, plus the weekly and monthly ones. */
+const mostCalls = (c: ReviewConfig) => tens(c.limits.dailyCalls * 30 + extraCalls(c));
+/** A review stops when it has read everything: about 3 calls a day. */
+const usualCalls = (c: ReviewConfig) => tens(Math.min(3, c.limits.dailyCalls) * 30 + extraCalls(c));
 
-function notes(config: ReviewConfig, first: boolean) {
+const StepList = () => (
+  <ol className="steps" role="list">
+    <li className="t-blue"><ReadsIcon /><p><b>Reads</b> sessions you left more than 3 hours ago, once a day.</p></li>
+    <li className="t-amber"><FindsIcon /><p><b>Finds</b> what you had to correct or repeat. A weekly and a monthly review look for repeats and conflicts.</p></li>
+    <li className="t-violet"><EditedIcon /><p><b>Suggests</b> changes to rules, skills and notes.</p></li>
+    <li className="t-green"><OkIcon /><p><b>You decide.</b> Nothing changes before that.</p></li>
+  </ol>
+);
+
+/** One line for each fact. `first`: before it is enabled. `lost`: the settings cannot be read, so nothing that depends on them shows. */
+function FactList({ config, first = false, lost = false }: { config: ReviewConfig; first?: boolean; lost?: boolean }) {
   const on = brandsOn(config);
-  const both = on.length > 1;
-  // With both off in a broken file, the words are Claude's.
-  const one = WHO[on[0] ?? "claude"];
   const claude = !on.length || on.includes("claude");
-  const { dailyProposals } = config.limits;
-  return [
-    ["What it does", "Retro is short for retrospect: looking back at the past to understand it and learn from it. That is what it does with your sessions. It finds what you had to correct or repeat, and suggests changes to your rules, skills and notes, so you repeat yourself less."],
-    ["How it works", both
-      ? "Once a day, Claude reads your Claude sessions and ChatGPT reads your ChatGPT sessions, those you left more than 3 hours ago. A weekly and a monthly review look for repeats and conflicts."
-      : `Once a day, ${one.name} reads the ${one.name} sessions you left more than 3 hours ago. A weekly and a monthly review look for repeats and conflicts.`],
-    ["Who sees your sessions", promise(on)],
-    ["What it reads", `Your messages, and the end of the agent's reply before each one. Also your rule files, agent files, skills and notes. ${both
-      ? `Claude sessions go to Claude through the claude command on ${thisComputer}, ChatGPT sessions to ChatGPT through the codex command.`
-      : `This text goes to ${one.name} through the ${one.command} command on ${thisComputer}.`}`],
-    ["What it costs", `${both
-      ? on.map((by) => `${WHO[by].name} calls use ${WHO[by].plan}, with ${modelName(by, config[by].model)}.`).join(" ")
-      : `Each call uses ${one.plan}, with ${modelName(on[0] ?? "claude", config[on[0] ?? "claude"].model)}.`} Usually about ${Math.min(90, config.limits.dailyCalls * 30)} daily calls a month${both ? " for each" : ""}, plus about 6 weekly and monthly ones. You set the most ${both ? "each" : "it"} may use, 15 calls in a daily review at first.${first ? " You can choose another model in Setup." : ""}`],
-    ["When it finds more than your limit", `You see the highest level first, 3 a day at first. The rest is saved and comes up again in the next review${both ? " by Claude or ChatGPT, whichever found it" : ""}. Sessions it did not reach wait too, oldest first.${both ? ` Each limit counts for Claude and for ChatGPT: with ${dailyProposals} daily proposals, you can get ${dailyProposals} from each.` : ""}`],
-    ["What it never does", "A review never changes your files. Lydra never reads your Claude or ChatGPT tokens. If you disable it, it stays disabled."],
-    [`What stays on ${thisComputer}`, "Proposals, answers and the log stay in a private folder. They can hold text from your sessions."],
-    ["When you disable it", "No review runs and new Claude sessions stay quiet. Your proposals, answers and setup stay, and you can enable it again at any time."],
-    ["What it can miss", `${claude ? "Claude deletes old sessions, after 30 days by default. " : ""}Sessions with fewer than 3 messages from you are skipped.`],
+  const plans = on.length ? on : BRANDS.slice(0, 1);
+  const facts: [ReactNode, string, string][] = [
+    [<FileIcon />, "What it reads", `Your messages, the end of the reply before each one, and your rule files, agent files, skills and notes. ${lost ? "" : readsCode(config)}`],
+    [<PrivateIcon />, "Private", on.length === 1 && !lost
+      ? `Your ${WHO[on[0]].name} sessions go only to ${WHO[on[0]].name}, through the ${WHO[on[0]].command} command on ${thisComputer}.`
+      : `Claude sessions go only to Claude, through the claude command on ${thisComputer}. ChatGPT sessions go only to ChatGPT, through the codex command. Rules you approve and files in your projects can be read by both.`],
+    [<NeverIcon />, "Safe", "A review never changes your files. Lydra never reads your Claude or ChatGPT tokens."],
+    ...(lost ? [] : [[<CostIcon />, "Cost", `${first ? "" : `Usually about ${usualCalls(config)} calls a month${plans.length > 1 ? " for each" : ""}: `}${plans.map((by) => `${WHO[by].name} with ${modelName(by, config[by].model)}`).join(", ")}, on your own plan${plans.length > 1 ? "s" : ""}. ${first ? "You can choose another model in Setup." : "You set the limit."}`] as [ReactNode, string, string]]),
+    [<LimitIcon />, "Over your limit", "You see the highest level first. The rest goes to Saved and is ranked again in the next review."],
+    ...(first ? [] : [
+      [<StoredIcon />, "Stored", `Proposals, answers and the log, in a private folder on ${thisComputer}. They can hold text from your sessions.`],
+      [<PowerIcon />, "When disabled", "No review runs. Your proposals, answers and setup stay, and you can enable it again."],
+      [<MissIcon />, "What it can miss", `Sessions with fewer than 3 messages from you${claude ? ", and old ones that Claude deleted, after 30 days by default" : ""}.`],
+    ] as [ReactNode, string, string][]),
   ];
+  return <div className="box about-facts">{facts.map(([icon, name, text]) => <div key={name}>{icon}<b>{name}</b><span>{text}</span></div>)}</div>;
 }
-/** `only`: these sections, in this order. */
-const About = ({ config, first = false, only }: { config: ReviewConfig; first?: boolean; only?: string[] }) => {
-  const all = notes(config, first);
-  const shown = only ? only.map((t) => all.find(([title]) => title === t)!) : all;
-  return <>{shown.map(([t, b]) => <Section key={t} title={t}><p>{b}</p></Section>)}</>;
-};
+
+const LevelKey = () => (
+  <Section title="Levels">
+    <div className="box about-key">{LEVELS.map((l) => <div key={l}><LevelMark level={l} /><span>{LEVEL_MEANS[l]}</span></div>)}</div>
+  </Section>
+);
+
+/** About Retro: four steps, one line for each fact, and the key to the colors. */
+const AboutRetro = ({ config, lost }: { config: ReviewConfig; lost: boolean }) => (
+  <>
+    <Section title="What is Retro?"><p>Retro is short for retrospect: looking back at the past to understand it and learn from it. That is what it does with your sessions. It finds what you had to correct or repeat, and suggests changes to your rules, skills and notes, so you repeat yourself less.</p></Section>
+    <StepList />
+    <FactList config={config} lost={lost} />
+    <LevelKey />
+    <Section title="Reviews">
+      <div className="box about-key">
+        <div><ModeMark mode="daily" /><span>Your new sessions</span></div>
+        <div><ModeMark mode="weekly" /><span>What keeps coming back</span></div>
+        <div><ModeMark mode="monthly" /><span>Rules that conflict or repeat</span></div>
+        <div><ModeMark mode="notes" /><span>Old notes, once a month</span></div>
+      </div>
+    </Section>
+  </>
+);
 
 const FOLDERS: [keyof ReviewFolders, string, string][] = [
   ["workRoots", "Project folders", "Add project folder…"],
@@ -166,10 +192,14 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
           ) : view.problem && <p className="warn-text">{view.problem}</p>}
           {older ? (
             <>
-              <Callout acts={<Btn busy={onMove.busy} onClick={onMove.run}>{onMove.busy ? "Moving…" : "Move it to Lydra"}</Btn>}>An older Retro runs on {thisComputer}. Move it here to handle it in Lydra. Your proposals, answers, folders and history come along, and its old schedule and notice go away. {view.older?.chatgpt
-                ? `ChatGPT sessions are reviewed too, on your ChatGPT plan. You can turn that off in Setup. ${PROMISE}`
-                : "Only your Claude sessions are reviewed, because the codex command was not found."}</Callout>
+              <Callout acts={<Btn busy={onMove.busy} onClick={onMove.run}>{onMove.busy ? "Moving…" : "Move it to Lydra"}</Btn>}>An older Retro runs on {thisComputer}. Move it here to handle it in Lydra.</Callout>
               {onMove.error && <p className="hot-text" role="alert">{onMove.error}</p>}
+              <div className="box about-facts">
+                <div><OkIcon /><b>Comes along</b><span>Your proposals, answers, folders and history.</span></div>
+                <div><PowerIcon /><b>Goes away</b><span>Its old schedule and notice.</span></div>
+                <div><ReadsIcon /><b>Sessions</b><span>{view.older?.chatgpt ? "ChatGPT sessions are reviewed too, on your ChatGPT plan. You can turn that off in Setup." : "Only your Claude sessions are reviewed, because the codex command was not found."}</span></div>
+                {view.older?.chatgpt && <div><PrivateIcon /><b>Private</b><span>{PROMISE}</span></div>}
+              </div>
               {view.older && (
                 <>
                   <Section title="What moves">
@@ -186,7 +216,9 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
             </>
           ) : (
             <>
-              <p>{off ? `Disabled. No review runs. Applying a proposal still uses the plan of its sessions.` : lost ? "No review runs until Lydra can read the settings." : view.nextRunAt ? `On. The next review runs ${atText(view.nextRunAt)}.` : "On."}</p>
+              <p className="marks">{off ? <Mark tone="dim" icon={<PausedIcon />}>Disabled</Mark> : lost ? <Mark tone="red" icon={<FailedIcon />}>Can't run</Mark> : <Mark tone="green" icon={<OkIcon />}>On</Mark>}{!off && !lost && view.nextRunAt && <Mark tone="violet" icon={<ClockIcon />}>{`Next review ${atText(view.nextRunAt)}`}</Mark>}</p>
+              {off && <p>No review runs. Applying a proposal still uses the plan of its sessions.</p>}
+              {lost && !off && <p>No review runs until Lydra can read the settings.</p>}
               <Section title={off ? "Kept for later" : "Now"}>
                 <div className="box facts">
                   <Fact name="Proposals waiting">{data?.unreadable ? "Can't be read" : data?.proposals.length ?? 0}</Fact>
@@ -227,7 +259,7 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
                 <Fact name="Monthly">With the first review from the 1st, or a day later when the weekly one runs</Fact>
               </div>
             </Section>
-            {!lost && <p className="dim small">Usually about {usualCalls(config.limits.dailyCalls)} calls a month on {plans}{both ? ", for each" : ""}.</p>}
+            {!lost && <p className="dim small">Usually about {usualCalls(config)} calls a month on {plans}{both ? ", for each" : ""}.</p>}
             {!lost && <Section title="Notices">
               <div className="box">
                 <div className="row">
@@ -243,19 +275,19 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
           </>
         )}
         {!lost && (row === "claude" || row === "chatgpt") && <BrandDetails by={row} pick={shown[row]} last={on.length === 1 && on[0] === row} readOnly={older} error={act.error} signedIn={view.brands?.[row].signedIn ?? null} raised={troubles(view).some((x) => x.by === row && x.signedOut)} save={(next, patch) => void send(row, next, { [row]: patch })} refresh={actions.refresh} />}
-        {!lost && row === "limits" && <Limits on={on} limits={config.limits} ranges={config.ranges} readOnly={older} save={(key, n) => set({ limits: { [key]: n } })} />}
+        {!lost && row === "limits" && <Limits on={on} config={config} readOnly={older} save={(key, n) => set({ limits: { [key]: n } })} />}
         {!lost && row === "reads" && (
           <>
             <p>{both ? "A review looks for changes in these places. Claude also looks at your agent files and Claude's memory notes, and may read other files in your home folder to check a finding. ChatGPT also looks at your Codex AGENTS.md, and reads only these places, your agent files and the project folders of its sessions."
               : on[0] === "chatgpt" ? "A review looks for changes in these places, your agent files and your Codex AGENTS.md. ChatGPT reads only these and the project folders of your sessions."
-              : "A review looks for changes in these places, your agent files and Claude's memory notes. To check a finding, Claude may read other files in your home folder."} A review changes none of them.</p>
+              : "A review looks for changes in these places, your agent files and Claude's memory notes. To check a finding, Claude may read other files in your home folder."} {readsCode(config)} A review changes none of them.</p>
             {FOLDERS.map(([key, title, add]) => (
               <Folders key={key} title={title} add={add} rows={sent[key] ?? config.folders[key]} save={older ? undefined : (next) => send(key, next, { folders: { [key]: next } })}
                 hint={key === "excludeRoots" ? `${readers} may still read these to check a finding.` : undefined} />
             ))}
           </>
         )}
-        {row === "about" && <><About config={shown} only={lost ? ["What it does", "What it never does", `What stays on ${thisComputer}`, "When you disable it"] : undefined} /><SetupWithAgent onAgents={onAgents} /></>}
+        {row === "about" && <><AboutRetro config={shown} lost={lost} /><SetupWithAgent onAgents={onAgents} /></>}
       </div>
     </Pane>
   );
@@ -264,7 +296,8 @@ export function SetupDetails({ row, view, onMove, onNotifications, onBrand, onAg
 const lastText = (r: ReviewRun | undefined) =>
   r ? `${whenText(r.startedAt)}, ${r.result === "failed" ? "failed" : r.result === "skipped" ? "skipped" : r.result === "stopped" ? "stopped" : "went well"}` : "Not run yet";
 
-function Limits({ on, limits, ranges, readOnly, save }: { on: Reviewer[]; limits: ReviewLimits; ranges: ReviewConfig["ranges"]; readOnly: boolean; save: (key: keyof ReviewLimits, n: number) => Promise<string | null> }) {
+function Limits({ on, config, readOnly, save }: { on: Reviewer[]; config: ReviewConfig; readOnly: boolean; save: (key: keyof ReviewLimits, n: number) => Promise<string | null> }) {
+  const { limits, ranges } = config;
   const num = (key: keyof ReviewLimits, label: string, name: string) => (
     <Fact name={label}>
       {readOnly ? limits[key] : <SavedField type="number" name={name} value={String(limits[key])} check={range(ranges[key])} save={(t) => save(key, Number(t))} />}
@@ -278,11 +311,23 @@ function Limits({ on, limits, ranges, readOnly, save }: { on: Reviewer[]; limits
       <Section title={both ? `Most calls${each}` : `Most ${WHO[on[0] ?? "claude"].name} calls`}>
         <div className="box facts">
           {num("dailyCalls", "Daily review", "Most calls, daily review")}
-          <Fact name="Weekly review">1</Fact>
-          <Fact name="Monthly review">2</Fact>
+          <Fact name="Weekly review">{eachCalls(config, weeklyCalls)}</Fact>
+          <Fact name="Monthly review">{eachCalls(config, monthlyCalls)}</Fact>
         </div>
       </Section>
-      <p className="dim small">One call reads up to 5 sessions. With this limit, at most about {mostCalls(limits.dailyCalls)} calls a month{both ? " for each" : ""}. Usually about {usualCalls(limits.dailyCalls)}, because a review stops when it has read everything or has enough proposals.</p>
+      <Section title={`Calls a month${each}`}>
+        <div className="box facts">
+          <Fact name="Usually">About {usualCalls(config)}</Fact>
+          <Fact name="At most">About {mostCalls(config)}</Fact>
+        </div>
+      </Section>
+      <Section title="In one review">
+        <div className="box facts">
+          <Fact name="Sessions in one call">Up to 5</Fact>
+          {on.includes("claude") && <Fact name="Small helper agents, Claude monthly">Up to 20</Fact>}
+        </div>
+      </Section>
+      <p className="dim small">A review stops when it has read everything or has enough proposals.</p>
       <Section title={`Most new proposals${each}`}>
         <div className="box facts">
           {num("dailyProposals", "Daily review", "Most proposals, daily review")}
@@ -292,16 +337,14 @@ function Limits({ on, limits, ranges, readOnly, save }: { on: Reviewer[]; limits
         </div>
       </Section>
       <Section title="When there is more">
-        <p><b>More proposals than your limit.</b> You get the highest level first, and the older one when two are equal. The rest goes to Saved for later. {both ? "Claude ranks its own again in its next review that reads sessions, and so does ChatGPT, with what each finds then" : "The next review that reads sessions ranks it again with what it finds then"}, highest level first. You can answer a saved one at any time. The monthly review removes saved ones that no longer apply.</p>
-        <p><b>More sessions than the calls can read.</b> They wait for the next review, oldest first. Lydra tells you when one waits more than 3 days{on.includes("claude") ? ", because Claude deletes sessions after 30 days by default" : ""}.</p>
-      </Section>
-      <Section title="Levels">
-        <div className="box facts">
-          <Fact name="High">{LEVEL_MEANS.high}</Fact>
-          <Fact name="Medium">{LEVEL_MEANS.medium}</Fact>
-          <Fact name="Low">{LEVEL_MEANS.low}</Fact>
+        <div className="box about-facts">
+          <div><LimitIcon /><b>You see first</b><span>The highest level, then the older one.</span></div>
+          <div><StoredIcon /><b>The rest</b><span>Goes to Saved. {both ? "Claude and ChatGPT each rank their own again" : "It is ranked again"} in the next review that reads sessions.</span></div>
+          <div><EditedIcon /><b>Saved ones</b><span>You can answer them at any time. The monthly review removes those that no longer apply.</span></div>
+          <div><ClockIcon /><b>Too many sessions</b><span>They wait for the next review, oldest first. Lydra tells you when one waits more than 3 days{on.includes("claude") ? ", because Claude deletes sessions after 30 days by default" : ""}.</span></div>
         </div>
       </Section>
+      <LevelKey />
     </>
   );
 }
@@ -350,7 +393,7 @@ export function FirstTime({ view, onAgents, ...actions }: ReviewActions & { view
           <p>It starts with the last 7 days, then reads each day's new sessions. Nothing runs until you enable it.</p>
           {view.state === "missing" && <p>Lydra downloads it first, about 25 MB.</p>}
           {view.problem && <p className="warn-text">{view.problem}</p>}
-          <About config={shown} first only={["How it works"]} />
+          <StepList />
           <Section title="Sessions to review">
             <div className="box">
               {BRANDS.map((by) => {
@@ -372,15 +415,13 @@ export function FirstTime({ view, onAgents, ...actions }: ReviewActions & { view
             </div>
             {lacks && <div className="acts"><Btn busy={looking} onClick={() => { setLooking(true); void look().finally(() => setLooking(false)); }}>{looking ? "Checking…" : "Check again"}</Btn></div>}
           </Section>
-          <About config={badCalls ? shown : { ...shown, limits: { ...shown.limits, dailyCalls: Number(calls) } }} first only={["What it costs"]} />
           <Section title="Your daily limits">
             <div className="box facts">
               {field(`${calls_}${each}`, `${calls_} a day${each}`, calls, setCalls, badCalls)}
               {field(`Most new proposals${each}`, `Most new proposals a day${each}`, proposals, setProposals, badProposals)}
             </div>
           </Section>
-          <p className="dim small">When a review finds more, you get the highest level first and the rest waits for the next review.</p>
-          <About config={shown} first only={["Who sees your sessions", "What it reads", "What it never does"]} />
+          <FactList config={shown} first />
           <Folders title="Project folders (optional)" hint="Retro also looks for rules and notes to change in these folders." add="Add project folder…" rows={folders} save={async (next) => { setFolders(next); return null; }} onTyped={setTyped} />
           <SetupWithAgent onAgents={onAgents} />
         </div>
