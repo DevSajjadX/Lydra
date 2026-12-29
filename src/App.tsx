@@ -585,7 +585,7 @@ export default function App() {
   const say = useCallback((text: string) => setMoved({ text }), [setMoved]);
   const unread = machines.flatMap((m) => unreadOf(hub, hostKey(m.name)));
   /** By type: the counts and the menu bar keep this order. */
-  const { dismissed, dismissJob, restore: restoreJobs } = useDismissedJobs(hub);
+  const { dismissed, dismissJob, dismissRun, restore: restoreJobs } = useDismissedJobs(hub);
   const found = needsYou({ status: payload, view: hub.view, jobs: hub.jobs, channels: hub.channels, review: review.view, setup: hub.setup, dismissed });
   const marks: Marks = {
     needs: found.length,
@@ -1979,6 +1979,7 @@ export default function App() {
                 otherRunning={(id) => !!payload && othersRunning(payload.accounts, id)} onOpen={onOpen}
                 onShow={() => openItem(item)} onMachines={() => openItem({ ...item, place: "machines", type: "machine" })}
                 onDismissJob={(j) => void decide(item, "dismissJob", async () => dismissJob(item.id, j))}
+                onDismissRun={(r) => void decide(item, "dismissJob", async () => dismissRun(r))}
                 onDecide={(kind, run) => void decide(item, kind, run)} />
             )
           )}
@@ -2097,7 +2098,8 @@ export default function App() {
   );
 
   const reviewView = () => (
-    <Review tools={tools} view={review.view} error={review.error} refresh={review.refresh} say={say} tab={reviewTab} onTab={toReviewTab} selected={reviewSel.selected}
+    <Review dismissed={dismissed} onRestore={(ids) => { restoreJobs(ids); setMoved({ text: "It shows in Needs You again.", focus: ".pane-details .pane-scroll" }); }}
+      tools={tools} view={review.view} error={review.error} refresh={review.refresh} say={say} tab={reviewTab} onTab={toReviewTab} selected={reviewSel.selected}
       setSelected={(id) => { reviewSel.setSelected(id); reviewSel.setChosen(false); }} detailsOn={!narrow || reviewSel.chosen} picked={reviewSel.chosen} onEngaged={() => reviewSel.setChosen(true)} narrow={narrow} open={detailsOpen} onSelect={select} onShow={show}
       head={<>{detailsOpen && failLine}{layout !== "wide" && head && <div className="pane-head">{head}</div>}</>} foot={failLine}
       hubCallout={<HubCallout d={hub} onChanged={() => { void refreshHub(); void review.refresh(); }} onOpen={() => openMachine(null)} />}

@@ -5,8 +5,8 @@ import { claimText, lastRunText, hostKey, hostLabel, newerApi } from "./hub";
 import { thisComputer } from "./system";
 import { shownName } from "./format";
 import { errorText } from "./components/ChannelParts";
-import { sameFailure, type DismissedJobs } from "./useDismissedJobs";
-import type { ChannelResult, ChannelSummary, HubJob, MachinesView, ReviewMode, ReviewView, SetupView, StatusPayload } from "./types";
+import { sameFailure, sameRunFailure, type DismissedJobs } from "./useDismissedJobs";
+import type { ChannelResult, ChannelSummary, HubJob, MachinesView, ReviewMode, ReviewRun, ReviewView, SetupView, StatusPayload } from "./types";
 
 export type ItemPlace = "accounts" | "jobs" | "channels" | "machines" | "review" | "settings";
 
@@ -26,6 +26,8 @@ export interface NeedsItem {
   body?: string;
   /** The review its button opens, in words. */
   opens?: string;
+  /** The failed run of Retro behind it, which Dismiss hides. */
+  run?: ReviewRun;
   /** The machine when it is not this Mac, the machine's own name, or an account ID. */
   host: string | null;
   name: string;
@@ -101,19 +103,27 @@ export function needsYou(s: {
         add("review", "review", null, by, `Retro: ${t.problem}`, `Retro can't review ${name} sessions`);
         out[out.length - 1].body = t.problem ?? undefined;
       }
-      else if (lastFailed) {
+      else if (lastFailed && !sameRunFailure(lastFailed, review.data!.runs, dismissed)) {
+        // A dismissed one still stands for its hub job, which would show in its place.
         add("review", "review", null, by, `Retro: ${both ? `${name}'s` : "the"} ${REVIEW[lastFailed.mode].toLowerCase()} failed`);
         out[out.length - 1].body = runSentence(lastFailed);
+        out[out.length - 1].run = lastFailed;
         out[out.length - 1].opens = REVIEW[lastFailed.mode].toLowerCase();
       }
     }
   }
 
   // The next daily review runs a failed one again, so the job's own last exit can be out of date.
+  // A failure dismissed as a review stays away as a job too.
   const healed = (x: { host: string | null; j: HubJob }) => {
     const mode = x.host === null && (Object.keys(JOB) as ReviewMode[]).find((m) => JOB[m] === x.j.job.name);
-    const last = mode && lastOf(mode, review?.data?.runs ?? []);
-    return !!last && last.result !== "failed" && Date.parse(last.startedAt) >= Date.parse(x.j.run.lastRunAt ?? "");
+    const runs = review?.data?.runs ?? [];
+    const last = mode && lastOf(mode, runs);
+    const open = BRANDS.some((by) => {
+      const r = runs.find((r) => r.mode === mode && r.by === by);
+      return r?.result === "failed" && !sameRunFailure(r, runs, dismissed);
+    });
+    return !!last && !open && Date.parse(last.startedAt) >= Date.parse(x.j.run.lastRunAt ?? "");
   };
   const failed = allJobs.filter((x) => x.j.job.state === "enabled" && lastRunText(x.j, now)?.failed && !(reviewFailed && x.host === null && Object.values(JOB).includes(x.j.job.name)) && !healed(x)
     && !sameFailure(x.j, dismissed?.[`job/${hostKey(x.host)}/${x.j.job.name}`]));

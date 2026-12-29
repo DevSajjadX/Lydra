@@ -5,7 +5,7 @@ import { claimText, cmdText, hostKey, hostLabel, lastRunText, machineLine, timeT
 import { shownName } from "../format";
 import { latest, type NeedsItem } from "../needsYou";
 import { MAC } from "../system";
-import type { AccountStatus, HubJob, LogTimeFormat, Machine, SetupAsk, SetupField, SetupValue, SetupView, StatusPayload } from "../types";
+import type { AccountStatus, HubJob, LogTimeFormat, Machine, ReviewRun, SetupAsk, SetupField, SetupValue, SetupView, StatusPayload } from "../types";
 import type { HubData } from "../useHub";
 import { OpenButton, SAME_LOGIN_NOTE, SIGN_IN_NOTE } from "./Accounts";
 import { failOf } from "./ChannelParts";
@@ -42,6 +42,7 @@ export interface DetailProps {
   onShow: () => void;
   onMachines: () => void;
   onDismissJob: (j: HubJob) => void;
+  onDismissRun: (r: ReviewRun) => void;
   onDecide: (kind: DecisionKind, run: () => Promise<unknown>) => void;
   /** This item took the place of one just decided (`Pane`). */
   arming?: boolean;
@@ -357,9 +358,18 @@ export default function NeedsDetails(p: DetailProps) {
   }
   if (item.type === "review") {
     return (
-      <Body arming={p.arming} action={primary(item.opens ? `Open ${item.opens}` : "Open Retro", onShow)}>
-        <p className="dim">{item.body}</p>
-      </Body>
+      <Pane arm={item.run?.startedAt ?? ""} arming={p.arming} note={failed}
+        action={(
+          <>
+            {item.run && <button type="button" className="btn aside" onClick={() => p.onDismissRun(item.run!)}>Dismiss</button>}
+            {primary(item.opens ? `Open ${item.opens}` : "Open Retro", onShow)}
+          </>
+        )}>
+        <div className="details">
+          <p className={item.run ? "hot-text" : "dim"}>{item.body}</p>
+          {item.run && <p className="dim">Know about it already? Dismiss hides it here until the review works again or fails in another way.</p>}
+        </div>
+      </Pane>
     );
   }
   if (item.type === "signin") {

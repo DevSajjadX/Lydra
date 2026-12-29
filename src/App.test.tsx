@@ -475,7 +475,7 @@ describe("App", () => {
     const props = (type: "approval" | "change", j: object) => ({
       item: { id: `${type}/./j`, type, place: "jobs" as const, host: null, name: "j", text: "j wants to run" , head: "j wants to run" },
       d: data(j), status: null, fmt: "day" as const, act: null, opening: new Set<string>(), openErrors: {}, otherRunning: () => false,
-      onOpen: () => {}, onShow: () => {}, onMachines: () => {}, onDismissJob: () => {}, onDecide: (_: string, f: () => Promise<unknown>) => void f(),
+      onOpen: () => {}, onShow: () => {}, onMachines: () => {}, onDismissJob: () => {}, onDismissRun: () => {}, onDecide: (_: string, f: () => Promise<unknown>) => void f(),
     });
     /** The newer version turns the button off; "Show new version" turns it on for that version. */
     const review = async (name: string, newer: () => void) => {

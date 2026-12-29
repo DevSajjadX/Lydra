@@ -10,6 +10,7 @@ import { FileMark, LastMark, LevelMark, Mark, ModeIcon, ModeMark, OutcomeMark, P
 import { Answered, Proposal } from "./ReviewProposals";
 import { useAct, type ReviewActions } from "./ReviewParts";
 import { ReviewDetails, StateMark, type Look } from "./ReviewRuns";
+import type { DismissedJobs } from "../useDismissedJobs";
 import { FirstTime, SETUP, SetupDetails, type SetupRow } from "./ReviewSetup";
 import { atText, brandsOn, count, dayLabel, lastOf, mixed, modelName, monthLabel, needsOf, planText, REVIEW, reviewsOf, titleOfBox, troubles, WHO } from "./reviewText";
 import TwoPane from "./TwoPane";
@@ -107,6 +108,8 @@ interface Props extends ReviewActions {
   head: ReactNode;
   foot: ReactNode;
   tools: Tools;
+  dismissed: DismissedJobs;
+  onRestore: (ids: string[]) => void;
   /** The hub's own callout, with the button that turns it on. */
   hubCallout: ReactNode;
   onMachine: () => void;
@@ -304,7 +307,7 @@ export default function Review(p: Props) {
     } else if (tab === "reviews") {
       const review = reviews.find((r) => r.mode === id);
       if (review) {
-        details = <ReviewDetails key={id} view={view} data={data} all={reviews} review={review} {...actions} look={look} onLook={() => void preview()} onLookEnd={() => setLook(NO_LOOK)} onSetup={(by) => onTab("setup", by)}
+        details = <ReviewDetails key={id} view={view} data={data} all={reviews} review={review} {...actions} dismissed={p.dismissed} onRestore={p.onRestore} look={look} onLook={() => void preview()} onLookEnd={() => setLook(NO_LOOK)} onSetup={(by) => onTab("setup", by)}
           onProposals={() => onTab(data.proposals.length ? "proposals" : data.saved.length ? "saved" : "answered")}
           onReads={() => onTab("setup", "reads")} onClaude={() => onTab("setup", "claude")} onStatus={() => onTab("setup", "status")} onNotifications={(job) => p.onNotifications(job, review.mode)} />;
       }

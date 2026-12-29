@@ -1,6 +1,7 @@
 // The page of one review: its bar of runs, its switch, day, time and limit, its last runs, and Run now.
 import { useState } from "react";
 import { monthDaysText } from "../hub";
+import { reviewKey, sameRunFailure, type DismissedJobs } from "../useDismissedJobs";
 import type { ReviewData, ReviewJob, ReviewLimits, ReviewMode, ReviewPreview, ReviewPreviews, Reviewer, ReviewRun, ReviewView } from "../types";
 import { Fact, PlaceLink } from "./Facts";
 import { BackIcon, ChevronDownIcon, ChevronRightIcon, AsksIcon, ClockIcon, FailedIcon, NotRunIcon, OnIcon, PausedIcon, RunningIcon } from "./icons";
@@ -54,7 +55,9 @@ export function StateMark({ view, data, review: r, on = r.on, more }: { view: Re
   const stuck = troubles(view).map((t) => t.by);
   if (data.noSettings) return <Mark tone="red" icon={<FailedIcon />}>Can't run</Mark>;
   if (now) return <Mark tone="blue" icon={<RunningIcon />}>{more ? `Started ${atText(now.startedAt)}` : "Running"}</Mark>;
-  if (r.running) return <Mark tone="dim" icon={<NotRunIcon />}>{more ? "Waits for another review" : "Waiting"}</Mark>;
+  if (r.running && data.running) return <Mark tone="dim" icon={<NotRunIcon />}>{more ? "Waits for another review" : "Waiting"}</Mark>;
+  // Its job runs, but no review has said so yet, or the last one just ended.
+  if (r.running) return <Mark tone="blue" icon={<RunningIcon />}>Running</Mark>;
   if (!on) return <Mark tone="dim" icon={<PausedIcon />}>Off</Mark>;
   if (view.state !== "on") return <Mark tone="dim" icon={<PausedIcon />}>{more ? "Retro is disabled" : "Disabled"}</Mark>;
   if (needs) return <Mark tone="amber" icon={<AsksIcon />}>{needs === "claude" ? "Needs Claude" : "Needs a project folder"}</Mark>;
@@ -116,6 +119,9 @@ interface Props extends ReviewActions {
   /** Every review, to know the last one that is on. */
   all: ReviewJob[];
   review: ReviewJob;
+  /** The failures dismissed in Needs You. */
+  dismissed: DismissedJobs;
+  onRestore: (ids: string[]) => void;
   look: Look;
   onLook: () => void;
   onLookEnd: () => void;
@@ -127,7 +133,7 @@ interface Props extends ReviewActions {
   onNotifications: (job: string) => void;
 }
 
-export function ReviewDetails({ view, data, all, review, look, onLook, onLookEnd, onSetup, onProposals, onReads, onClaude, onStatus, onNotifications, ...actions }: Props) {
+export function ReviewDetails({ view, data, all, review, dismissed, onRestore, look, onLook, onLookEnd, onSetup, onProposals, onReads, onClaude, onStatus, onNotifications, ...actions }: Props) {
   const { mode } = review;
   const [choosing, setChoosing] = useState(false);
   const [more, setMore] = useState(false);
@@ -150,6 +156,7 @@ export function ReviewDetails({ view, data, all, review, look, onLook, onLookEnd
   const brands: Reviewer[] = mode === "upkeep" ? ["claude"] : brandsOn(config);
   const both = brands.length > 1;
   const runs = data.runs.filter((r) => r.mode === mode);
+  const hidden = brands.flatMap((by) => runs.find((r) => r.by === by) ?? []).filter((r) => sameRunFailure(r, runs, dismissed)).map(reviewKey);
   const listed = more ? runs : runs.slice(0, SHOWN);
   const mixedRuns = new Set(runs.map((r) => r.by)).size > 1;
   const waiting = mode === "daily" ? brands.reduce((n, by) => n + (runs.find((r) => r.by === by)?.sessionsWaiting ?? 0), 0) : 0;
@@ -217,6 +224,12 @@ export function ReviewDetails({ view, data, all, review, look, onLook, onLookEnd
             {dailyOff && <p className="warn-text">The daily review is off, so there may be little to build on.</p>}
             <Strip title={strip.title} marks={strip.marks} now={strip.now} cells={strip.cells.map((c) => c.at)} axis={<CellAxis cells={strip.cells} now={strip.now} />}
               next={goes && review.nextRunAt ? `next ${atText(review.nextRunAt).replace(/ at .*/, "")}` : ""} />
+            {hidden.length > 0 && (
+              <div>
+                <p className="dim">You dismissed this failure in Needs You. It comes back there if the review fails in another way, or works and then fails again.</p>
+                <button type="button" className="show-in" onClick={() => onRestore(hidden)}>Show in Needs You again</button>
+              </div>
+            )}
             <Section title="Last runs">
               {runs.length ? (
                 <div className="box facts">{listed.map((r, i) => <Run key={r.key} run={r} both={mixedRuns} first={i === 0 && r.result === "failed"} onProposals={onProposals} />)}</div>
