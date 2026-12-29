@@ -4,10 +4,11 @@ Retro is short for retrospect: looking back at the past to understand it and lea
 
 There are two ways to use it. To install either, see the [README](../README.md#lydra-band-and-retro).
 
-## In Lydra, once a day
+## In Lydra, on a schedule
 
-On macOS and Linux, Lydra can run Retro for you. It starts with your last 7 days. From then on, it reads the sessions you left more than 3 hours ago, once a day. A weekly and a monthly review look for repeats and conflicts. For Claude, the monthly one also looks for rules your agent no longer needs, and tests them before it suggests removing one.
+On macOS and Linux, Lydra can run Retro for you. It starts with your last 7 days. From then on, the daily review reads the sessions you left more than 3 hours ago. A weekly and a monthly review look for repeats and conflicts. For Claude, the monthly one also looks for rules your agent no longer needs, and tests them before it suggests removing one.
 
+- **Separate reviews.** Daily, weekly, monthly and the project checkup each have a page under **Retro**, then **Reviews**, with a switch, a time, limits, **Run now** and past runs.
 - **You decide.** Proposals wait in Lydra, under **Retro** and **Needs You**. Yes applies one, and no closes it. Retro never changes your files on its own.
 - **Your plan, your limits.** Each review uses your Claude plan for Claude sessions and your ChatGPT plan for ChatGPT sessions. You set the most calls and proposals per review. With the limits it starts with, expect about 100 calls a month for each of the two.
 - **Project checkup.** Off at first. When you turn it on, once a week Claude also reads the code of the project you worked in most, inside your project folders. It suggests up to 3 cleanups and changes nothing. A yes to one of them, in a Claude session, starts a session in that project.
