@@ -17,11 +17,12 @@ button, input, select { font: inherit; color: inherit; }
 .main { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .side { width: 200px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); -webkit-user-select: none; user-select: none; }
 .side-top { height: var(--bar-h); flex: none; display: flex; align-items: center; justify-content: flex-end; padding: 0 14px; }
-.brand-mark { width: 28px; height: 25px; }
+.brand-mark { width: 28px; height: 25px; color: var(--brand); }
 /* Icons only. As wide as the room for the macOS window buttons, which stand above the mark. Every mark on a place
    is one badge at its icon's top right; one with an error grows to the left, so "99+" stays inside. */
 .side.rail { width: 84px; }
 .rail .side-top { justify-content: center; }
+.rail .brand-mark { width: 34px; height: 30px; }
 .mac .rail .side-top { height: calc(var(--bar-h) + 34px); align-items: flex-end; padding-bottom: var(--s1); }
 .side.rail nav { align-items: center; gap: var(--s1); padding-top: 6px; }
 .rail .place { position: relative; justify-content: center; width: 44px; height: max(38px, 1.6em); padding: 0; border-radius: 8px; }

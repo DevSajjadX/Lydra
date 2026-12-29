@@ -134,6 +134,9 @@ or that was written keeps every character: code marks are dimmed, never hidden.
 
 **The Saffron Rule.** Saffron is only ever a fill. It is never text, a thin line, a badge or a warning.
 
+**The Mark Rule.** The dragons in the sidebar have their own color (`--brand`), and are larger than the place icons when
+the sidebar shows icons only. In the text color they read as one more place. On a saffron tile they read as the current place.
+
 **The Meter Rule.** Meter colors belong to Lydra Band (`meterColor` in `src/format.ts`). Lydra never sets
 its own. The one exception is Fable's violet (`--sfab`).
 

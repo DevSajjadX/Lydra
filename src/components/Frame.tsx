@@ -64,7 +64,7 @@ function Mark({ place, marks }: { place: Place; marks: Marks }) {
   return marks.dots.has(place) && <><span className="dot-mark" /><span className="sr-only">, needs you</span></>;
 }
 
-/** The brand mark: the three shapes of public/lydra-app-icon.svg in the text color. */
+/** The brand mark: the three shapes of public/lydra-app-icon.svg in the brand color. */
 function BrandMark() {
   return (
     <svg className="brand-mark" viewBox="12 28 220 196" fill="currentColor" fillRule="evenodd" role="img" aria-label="Lydra">

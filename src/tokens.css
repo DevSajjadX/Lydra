@@ -27,10 +27,12 @@
   --sel: light-dark(#ffefb5, #4a3f1c);
   --sel-edge: light-dark(#7a5c00, #ffd51d);
   --sel-dim: light-dark(#55555a, #c4c2b9);
-  /* Saffron is only ever a fill: main button, current place, switches. Never text, never a warning. */
+  /* Saffron is only ever a fill: main button, current place, switches, the brand mark. Never text, never a warning. */
   --saffron: #ffc606;
   --saffron-hover: #f2b900;
   --saffron-ink: #101012;
+  /* The dragons in the sidebar. Their own color, so they never read as one more place; plain saffron is too pale on the light gray. */
+  --brand: light-dark(#b98500, var(--saffron));
   --count: light-dark(#5b5b60, #75746e);
   --ok: light-dark(#15803d, #4ade80);
   /* The text theme (Marks.tsx): one color for each meaning. Every step reaches 4.5:1 on the page, a box and the selected row. */
