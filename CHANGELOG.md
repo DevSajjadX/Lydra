@@ -4,6 +4,28 @@ All notable changes to Lydra are documented here.
 
 Format: one `## [version]` heading per release. The lines under it, until the next heading, are that release's notes.
 
+## [0.9.0]
+
+## What's new
+
+- Retro's daily, weekly and monthly reviews and the project checkup are now separate. Each has its own page with a switch, a time, limits, Run now and its past runs. Your daily review keeps its time.
+- The project checkup is off until you turn it on. Once a week, Claude reads the code of the project you worked in most and suggests up to 3 cleanups. It changes nothing.
+- Retro and Jobs use color and icons, so you can see at a glance what is on, what failed and which proposals matter most.
+- Saved proposals have their own tab, and an answered proposal shows what was really changed.
+- You can dismiss a failed review in Needs You. It comes back when the review fails in another way, or works and then fails again.
+- A job can run on days of the month, such as the 1st and the 15th: `--at 09:00 --month-days 1,15` with `lydra job add`.
+- You can run a disabled job once. It stays disabled.
+- The logo in the sidebar has its own color, so it no longer looks like a button.
+
+## Fixes
+
+- A job that you stop no longer counts as failed.
+
+## Upgrade notes
+
+- Update `lydrad` on your other machines too. An older one can't run a job on days of the month.
+- The separate reviews need Retro 1.3.0. Lydra gets it by itself after this update.
+
 ## [0.8.0]
 
 ## What's new
