@@ -17,10 +17,10 @@ date, id [6 hex chars of sha1 of the Proposal line], optional Summary:, change, 
 findings saved over the monthly cap (retro-left.md).
 --answer: log box ID (an inbox or saved id) as answered and remove it. --revise: replace box ID with
 the box on stdin, keeping earlier Edit lines and adding one. Both take inbox.lock. retro.lock keeps
-one retro run (daily, weekly or monthly) at a time.
---job: what the hub job runs. JSON commands for Lydra's window (one object on stdout, exit 2 with "error"):
+one retro run at a time.
+--job [daily|weekly|monthly|upkeep]: what a hub job runs; no name is every due review. JSON commands for Lydra's window (one object on stdout, exit 2 with "error"):
 --view, --preview, --set (patch on stdin), --note ID (words on stdin), --drop ID, --apply ID, --undo ID,
---queue daily|weekly|monthly. --note, --drop, --apply and --undo take --by claude|chatgpt (default claude).
+--queue daily|weekly|monthly|upkeep. --note, --drop, --apply and --undo take --by claude|chatgpt (default claude).
 --notice, --list, --left, --answer, --revise and --dry-run see Claude only.
 RETRO_HOME (holds state/ and config.json), RETRO_COMMAND (what --notice prints), RETRO_SKILL, RETRO_SKILL_DIR (the
 skill folder, needed for ChatGPT), RETRO_CODEX, CODEX_HOME (ChatGPT's sessions and rules): all optional.
@@ -111,7 +111,7 @@ CLAIMS_FORMAT = 2  # bump when claims_of changes: entries of another format are 
 CLAIM_KEEP_DAYS = 180
 CLAIMS_CHARS = 800000  # about 200k to 270k tokens, inside the 1M-token context of Opus 5.5 (claude-api skill model table, cached 2026-11-03)
 NOTES_PROPOSALS = 5
-UPKEEP_PROPOSALS = 3  # the weekly upkeep call
+UPKEEP_PROPOSALS = 3
 UPKEEP_FILES = 60  # changed files its prompt names
 TRIM_RULES = 10  # rules the monthly trim call tests, two subagents each
 PAIRS_PER_RUN = 30
@@ -130,7 +130,8 @@ backed_up = False  # the ledger copy is made once per run, before its first writ
 TITLE = "Retro"
 NOTHING = "Retro: nothing worth changing."
 TRIM_HEAD = "monthly trim"  # the inbox heading of the trim call
-UPKEEP_HEAD = "weekly upkeep"  # and of the upkeep call
+REVIEWS = ("daily", "weekly", "monthly", "upkeep")
+SPLIT = "_split"  # ledger key: the reviews of this brand run on their own schedules
 FAILURES = "_failures"  # ledger keys for sessions are absolute paths, so this cannot collide
 FAIL_AFTER = 3
 SINCE = "_since"
@@ -492,13 +493,20 @@ def seeded(today, ledger):
     return out
 
 
-def due(today, ledger):
-    """Modes besides daily that run on `today` (a date). Pure: tests pass fixed dates."""
-    led = seeded(today, ledger)
+def behind(today, led):
+    """Which of weekly and monthly had no success in this week or month. led: with the seeded dates."""
     monday = (today - datetime.timedelta(days=today.weekday())).isoformat()
-    weekly = led["_weekly"] < monday
-    monthly = led["_monthly"] < today.replace(day=1).isoformat() and not weekly and led["_weekly"] != today.isoformat()
-    return [m for m, on in (("weekly", weekly), ("monthly", monthly)) if on]
+    return {"weekly": led["_weekly"] < monday, "monthly": led["_monthly"] < today.replace(day=1).isoformat()}
+
+
+def due(today, ledger, on=None):
+    """Modes besides daily that run on `today` (a date) with one hub job. on: the switches; a review that is off
+    is not due and holds nothing back. Pure: tests pass fixed dates."""
+    led = seeded(today, ledger)
+    want = {m: b and (on is None or on[m]) for m, b in behind(today, led).items()}
+    if want["weekly"] or led["_weekly"] == today.isoformat():
+        want["monthly"] = False
+    return [m for m, b in want.items() if b]
 
 
 def next_due(today, ledger):
@@ -855,9 +863,10 @@ LEVEL_RULE = ("Add one line `Level: high`, `Level: medium` or `Level: low` to ev
               "high: it lost work or money, or keeps coming back. medium: it cost time or a correction. low: tidying up.\n")
 
 
-def run_daily(notifier=notify, today=None, force=None):
-    """force is None (daily, then each due mode) or one mode name to run alone."""
-    with state_lock() as got:
+def run_daily(notifier=notify, today=None, force=None, only=None, wait=False):
+    """force: one mode started by hand, run alone whatever its switch says. only: one mode on its own schedule.
+    Neither: daily, then each due mode, for a Lydra with one job. wait: queue behind a run that holds the lock."""
+    with state_lock(wait=wait) as got:
         if not got:
             log("another retro run holds the lock, exiting")
             return 1 if force else 0
@@ -865,7 +874,7 @@ def run_daily(notifier=notify, today=None, force=None):
             os.unlink(running_path())  # left by a run that died
         try:
             with stoppable():
-                return run_locked(notifier, today or datetime.date.today(), force)
+                return run_locked(notifier, today or datetime.date.today(), force, only)
         except Stopped:
             log("run stopped")
             return 1
@@ -897,8 +906,9 @@ def split_observations(out, sent):
 
 def store_observations(obs, today):
     # a line goes only when older than OBS_KEEP_DAYS and older than the last monthly and weekly runs, which may not have read it yet
-    s = seeded(today, read_ledger())
-    cutoff = min(obs_since(today, OBS_KEEP_DAYS, s["_monthly"]), s["_weekly"])
+    # a review that is off never runs, so it holds no line back
+    s, on = seeded(today, read_ledger()), reviews()
+    cutoff = min([obs_since(today, OBS_KEEP_DAYS, today.isoformat())] + [s[f"_{m}"] for m in ("weekly", "monthly") if on[m]])
     with state_lock("inbox.lock", wait=True):
         keep = [l for l in read_text(observations_path()).splitlines() if l[:10] >= cutoff]
         keep += [f"{today.isoformat()} | {d} | {s} | {t}" for s, d, t in obs]
@@ -941,27 +951,32 @@ def wait_after_boot():
         time.sleep(min(left, 60))  # wall clock, so time asleep counts toward the wait
 
 
-def run_locked(notifier, today, force):
+def run_locked(notifier, today, force, only=None):
     """Claude fully, then ChatGPT fully. One brand's failure does not stop the other."""
     try:
         lim = limits()
         brands()
-        switch("upkeep", raw_config())
+        reviews()
     except ValueError as e:
         with brand("claude"):
             notifier(f"The review did not run. {e}", TITLE, f"{state_dir()}/retro.log")
             TALLY["error"] = str(e)
-            record_run(force or "daily", iso_now(), "failed", today)
+            record_run(force or only or "daily", iso_now(), "failed", today)
         return 1
     rc, broken, new = 0, None, {"kept": 0, "saved": 0}
     try:
         for by in BRANDS:
             if not still_on(by):  # read now: the user may have turned it off during the brand before
+                with contextlib.suppress(ValueError):  # a setting that cannot be read is not "off"
+                    if not brands()[by]["on"]:
+                        with brand(by):
+                            for m in REVIEWS[1:]:
+                                set_try(m, None)
                 continue
             with brand(by):
                 ids = set()  # the findings of every mode of this brand
                 try:
-                    rc |= run_brand(notifier, today, force, lim, new, ids)
+                    rc |= run_brand(notifier, today, force, only, lim, new, ids)
                 except Exception as e:
                     rc = 1
                     if by == "claude":
@@ -987,28 +1002,81 @@ def still_on(by):
         return False
 
 
-def run_brand(notifier, today, force, lim, new, ids):
+def try_path(mode):
+    """Holds the day a scheduled review of this brand began. The job writes it before it waits for anything, and only a
+    success removes it: a crash, a stop, a bad setting and a missing network leave it. A file, not a ledger key:
+    another run can hold the ledger then."""
+    return f"{shared_dir()}/retro-try-{BRAND}-{mode}"
+
+
+def set_try(mode, day):
+    """day None removes it."""
+    if day:
+        os.makedirs(shared_dir(), exist_ok=True)
+        atomic_write(try_path(mode), day)
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(try_path(mode))
+
+
+def scheduled(today, only, ledger, on):
+    """The modes of a scheduled run. ledger: with the seeded dates."""
+    day = today.isoformat()
+    if only == "daily":  # also what failed on an earlier day; never one that has not had its day yet
+        if not on["daily"]:
+            return []
+        first = SPLIT not in ledger  # what the one job of an older Lydra left undone
+        late = {m for m, b in behind(today, ledger).items() if b and first}
+        return ["daily"] + [m for m in REVIEWS[1:] if on[m] and (m in late or (read_text(try_path(m)) or day) < day)]
+    if only:
+        return [only] if on[only] and ledger.get(f"_{only}") != day else []  # a retry earlier today did it
+    modes = ["daily"] * on["daily"] + due(today, ledger, on)
+    monday = (today - datetime.timedelta(days=today.weekday())).isoformat()
+    # 1.2.0 ran upkeep with the weekly and kept no date of its own
+    if on["upkeep"] and max(ledger.get("_upkeep", ledger["_weekly"]), read_text(try_path("upkeep"))) < monday:
+        modes.append("upkeep")
+    return modes
+
+
+def run_brand(notifier, today, force, only, lim, new, ids):
+    ledger = read_ledger()
     if force:
         modes = [force]
-        ledger = read_ledger()
         if force == "daily" and SINCE not in ledger:
             write_ledger({**ledger, SINCE: seeded(today, ledger)[SINCE]})
     else:
-        ledger = read_ledger()
-        s = seeded(today, ledger)
-        if any(k not in ledger for k in s):
-            write_ledger({**ledger, **{k: v for k, v in s.items() if k not in ledger}})
-        modes = ["daily"] + due(today, read_ledger())
-    steps = {"daily": daily_step, "weekly": weekly_step, "monthly": monthly_step}
+        ledger = {**ledger, **seeded(today, ledger)}
+        on = reviews()
+        if by_chatgpt():
+            on["upkeep"] = False
+        modes = scheduled(today, only, ledger, on)
+        if only == "daily":
+            ledger[SPLIT] = True
+            for m in modes[1:]:  # before the daily: with no network it ends the run
+                set_try(m, read_text(try_path(m)) or today.isoformat())
+        write_ledger(ledger)
+        for m in REVIEWS[1:]:
+            if not on[m] or m == only and not modes:
+                set_try(m, None)  # turned off, or already done today
+    if by_chatgpt():  # one review of a project is enough when both brands are on
+        modes = [m for m in modes if m != "upkeep"]
+    steps = {"daily": daily_step, "weekly": weekly_step, "monthly": monthly_step, "upkeep": upkeep_step}
     rc = 0
     for m in modes:  # a failed mode leaves its date key alone and does not stop the next one
         if not still_on(BRAND):
             break
+        before = read_text(try_path(m))
+        if m == "upkeep" and only == "daily":
+            set_try(m, None)  # its one retry
+        elif m != "daily" and not force and only != m:
+            set_try(m, today.isoformat())
         r = run_mode(m, steps[m], notifier, today, lim)
         new["kept"] += TALLY["kept"]
         ids |= set(TALLY["new"])
         if r == NO_NET:
             log("no network, run skipped")
+            if m == "upkeep" and only != m and not force:
+                set_try(m, before or None)  # no call was made, so it was no try
             return rc
         rc |= r
     return rc
@@ -1164,9 +1232,8 @@ def mark_done(mode, today):
     if mode == "monthly":
         ledger.pop("_notes", None)
         ledger.pop("_trim", None)
-    if mode == "weekly":
-        ledger.pop("_upkeep", None)
     write_ledger(ledger)
+    set_try(mode, None)
     return 0
 
 
@@ -1211,8 +1278,8 @@ def load_config(raw=None):
     raw = raw_config() if raw is None else raw
     cfg = {}
     for key, default in default_config().items():
-        if key in ("limits", "notices", "upkeep", *BRANDS):
-            continue  # not lists: limits(), switch() and brands() check them
+        if key in ("limits", "notices", "reviews", *BRANDS):
+            continue  # not lists: limits(), switch(), reviews() and brands() check them
         v = raw.get(key, default)
         if not (isinstance(v, list) and all(isinstance(x, str) for x in v)):
             raise ValueError(f"The {key} list in {short(config_path())} must be a list of texts.")
@@ -1745,40 +1812,32 @@ def notes_step(today, notifier):
     return rc
 
 
-def own_call(mode, key, since, head, cap, make, today, notifier, denies=()):
-    """A side question of a mode, in a call and with proposal slots of its own. One attempt in each period (from the
-    date `since`): when it fails, the retry of the mode goes on without it, so it never holds the main review back.
-    make: builds the prompt here, so an error in it counts as the attempt too. denies: globs Claude may not read."""
-    if str(read_ledger().get(key, "")) >= since:
-        log(f"{head} skipped: `{key}` shows it ran, a retry after a failed call")
+def trim_step(today, notifier):
+    """Would the agent follow a rule without it? A call and slots of its own: next to other findings, a removal lost
+    every slot. One attempt a month: when it fails, the retry of the monthly goes on without it."""
+    if by_chatgpt() or not brand_rules(load_config()):
+        return 0  # ChatGPT has no subagent, so it has no test
+    ledger, cap = read_ledger(), limits()["rulesProposals"]
+    if str(ledger.get("_trim", "")) >= today.replace(day=1).isoformat():
+        log("trim skipped: `_trim` shows it ran, a retry after a failed call")
         return 0
     try:
-        rc, kept, _ = call_model(mode, make(), head, [], notifier, today, denies=denies)
-    except (OSError, ValueError) as e:
-        rc = fail(f"{head}: {e}", notifier, mode)
+        shown, hidden = fit_observations(window_observations(today, MONTH_DAYS, seeded(today, ledger)["_monthly"]))
+        prompt = mode_prompt(trim_task(), shown, read_text(inbox_path()), read_text(answered_path()), hidden, cap=cap,
+                             extra=[("tested", read_text(tested_path()))], final=TRIM_FINAL, keep_dropped=True)
+        rc, kept, _ = call_model("monthly", prompt, TRIM_HEAD, [], notifier, today)
+    except (OSError, ValueError) as e:  # an error in the preparation is the one attempt too
+        rc = fail(f"{TRIM_HEAD}: {e}", notifier, "monthly")
     if rc == NO_NET:
         return rc
     led = read_ledger()  # read again: never write back a stale copy
-    led[key] = today.isoformat()
+    led["_trim"] = today.isoformat()
     write_ledger(led)
     if rc:
         return rc
-    rank(cap, today, head)
-    log(f"{head} proposals={len(kept)}")
+    rank(cap, today, TRIM_HEAD)
+    log(f"{TRIM_HEAD} proposals={len(kept)}")
     return 0
-
-
-def trim_step(today, notifier):
-    """Would the agent follow a rule without it? Next to other findings, a removal lost every slot."""
-    if by_chatgpt() or not brand_rules(load_config()):
-        return 0  # ChatGPT has no subagent, so it has no test
-    cap = limits()["rulesProposals"]
-
-    def make():
-        shown, hidden = fit_observations(window_observations(today, MONTH_DAYS, seeded(today, read_ledger())["_monthly"]))
-        return mode_prompt(trim_task(), shown, read_text(inbox_path()), read_text(answered_path()), hidden, cap=cap,
-                           extra=[("tested", read_text(tested_path()))], final=TRIM_FINAL, keep_dropped=True)
-    return own_call("monthly", "_trim", today.replace(day=1).isoformat(), TRIM_HEAD, cap, make, today, notifier)
 
 
 def active_project(today):
@@ -1813,27 +1872,29 @@ def plain_glob(path):
     return re.sub(r"[][*?{}()!\\]", "?", path)
 
 
-def upkeep_step(today, notifier):
+def upkeep_step(notifier, today):
     """Cleanup proposals for the code of the most active project. It only reads. Off until the user turns it on:
     no other review reads source code."""
-    if by_chatgpt() or not switch("upkeep", raw_config()):
-        return 0  # one review of a project is enough when both brands are on
     top = active_project(today)
     if not top:
-        log("weekly upkeep skipped: no session in a project of yours inside the work folders")
-        return 0
-    inside = [x for x in map(os.path.realpath, load_config()["exclude_roots"]) if within(x, top)]
+        say("There was no session in the last 7 days in a project of yours inside the project folders.")
+        return mark_done("upkeep", today)
+    TALLY["project"] = short(top)
     say(f"Upkeep looks at {short(top)}.")
-
-    def make():
-        names = git("-C", top, "-c", "core.quotePath=false", "log", "--since=30.days", "--no-merges", "--name-only", "--format=")[1]
-        often = [f for f, _ in collections.Counter(filter(None, names.split("\n"))).most_common()
-                 if os.path.isfile(f"{top}/{f}") and not any(within(f"{top}/{f}", x) for x in inside)]
-        return mode_prompt(upkeep_task(top), [], read_text(inbox_path()), read_text(answered_path()), cap=UPKEEP_PROPOSALS,
-                           extra=[("changed", "\n".join(often[:UPKEEP_FILES]))], keep_dropped=True)
-    monday = (today - datetime.timedelta(days=today.weekday())).isoformat()
-    return own_call("weekly", "_upkeep", monday, UPKEEP_HEAD, UPKEEP_PROPOSALS, make, today, notifier,
-                    denies=[*(f"{plain_glob(top)}/**/{k}" for k in SECRET_GLOBS), *(f"{plain_glob(x)}/**" for x in inside)])
+    inside = [x for x in map(os.path.realpath, load_config()["exclude_roots"]) if within(x, top)]
+    names = git("-C", top, "-c", "core.quotePath=false", "log", "--since=30.days", "--no-merges", "--name-only", "--format=")[1]
+    often = [f for f, _ in collections.Counter(filter(None, names.split("\n"))).most_common()
+             if os.path.isfile(f"{top}/{f}") and not any(within(f"{top}/{f}", x) for x in inside)]
+    cap = limits()["upkeepProposals"]
+    prompt = mode_prompt(upkeep_task(top), [], read_text(inbox_path()), read_text(answered_path()), cap=cap,
+                         extra=[("changed", "\n".join(often[:UPKEEP_FILES]))], keep_dropped=True)
+    rc, kept, _ = call_model("upkeep", prompt, "upkeep", [], notifier, today,
+                             denies=[*(f"{plain_glob(top)}/**/{k}" for k in SECRET_GLOBS), *(f"{plain_glob(x)}/**" for x in inside)])
+    if rc:
+        return rc
+    rank(cap, today, "upkeep")
+    log(f"mode=upkeep proposals={len(kept)}")
+    return mark_done("upkeep", today)
 
 
 def keep_tested(lines, today):
@@ -1888,7 +1949,7 @@ def mode_step(mode, task, days, today, notifier, changed=()):
 
 
 def weekly_step(notifier, today):
-    rc = extract_step("weekly", today, notifier)[0] or upkeep_step(today, notifier)
+    rc, _ = extract_step("weekly", today, notifier)
     if rc:
         return rc
     stored = seeded(today, read_ledger())["_weekly"]
@@ -2454,6 +2515,7 @@ def bad_args(msg):
 MODE_VIEW = {"daily": ("🟠", "🌅", "Daily", "#FAECE7", "#712B13", "ti-sunrise"),
              "weekly": ("🔵", "📅", "Weekly", "#E6F1FB", "#0C447C", "ti-calendar-week"),
              "monthly": ("🟣", "🗓️", "Monthly", "#EEEDFE", "#3C3489", "ti-calendar-month"),
+             "upkeep": ("🟤", "🧹", "Project checkup", "#F1E9DF", "#5A3E1F", "ti-tool"),
              "notes": ("🟢", "📚", "Notes", "#E1F5EE", "#085041", "ti-notebook"),
              "": ("⚪", "❔", "Earlier", "#F1EFE8", "#444441", "ti-help")}
 QUOTE_BAR = {"old": "#D85A30", "new": "#1D9E75", "quote": "#888780"}
@@ -2465,8 +2527,10 @@ def heading_mode(head):
         return "daily"
     if head == "monthly notes":
         return "notes"
-    if head in (TRIM_HEAD, UPKEEP_HEAD):
-        return head.split()[0]
+    if head == TRIM_HEAD:
+        return "monthly"
+    if head == "weekly upkeep":  # written by 1.2.0
+        return "upkeep"
     return head.removeprefix("left: ") if head.removeprefix("left: ") in MODE_VIEW else ""
 
 
@@ -2839,7 +2903,7 @@ def dry_run():
     print(f"replay: {calls} call(s) of up to {max_calls}")
     print(f"after this run: {len(w)} reviewable session(s) still wait"
           + (f", the oldest for {int((time.time() - w[0][0] / 1e9) // 86400)} day(s)" if w else ""))
-    print(f"modes due today besides daily: {', '.join(due(today, ledger)) or 'none'}")
+    print(f"modes due today besides daily: {', '.join(due(today, ledger, reviews())) or 'none'}")
     answers = len(answer_index(read_text(answered_path())).splitlines())
     for m, days in (("weekly", WEEK_DAYS), ("monthly", MONTH_DAYS)):
         since = obs_since(today, days, seeded(today, ledger)[f"_{m}"])
@@ -2874,10 +2938,12 @@ LIMITS = (("dailyCalls", "MAX_CALLS", 30, "daily calls"),
           ("dailyProposals", "DAILY_PROPOSALS", 20, "daily proposals"),
           ("weeklyProposals", "WEEKLY_PROPOSALS", 20, "weekly proposals"),
           ("notesProposals", "NOTES_PROPOSALS", 20, "monthly notes proposals"),
-          ("rulesProposals", "RULES_PROPOSALS", 20, "monthly rule proposals"))
+          ("rulesProposals", "RULES_PROPOSALS", 20, "monthly rule proposals"),
+          ("upkeepProposals", "UPKEEP_PROPOSALS", 20, "project checkup proposals"))
 FOLDER_KEYS = {"workRoots": "work_roots", "skillRoots": "skill_roots", "ruleFiles": "rule_files", "excludeRoots": "exclude_roots"}
 LEVELS = ("high", "medium", "low")
-RUNS_KEPT = 60
+RUNS_KEPT = {"daily": 60, "weekly": 30, "monthly": 24, "upkeep": 30}  # each brand; daily runs must not push out the monthly ones
+LOGS_KEPT = 60
 REQUEST_FRESH_S = 120
 APPLY_STOPPED = "It stopped before it finished. Your files are as they were."
 GONE = "This proposal is no longer there."
@@ -2952,13 +3018,27 @@ def switch(key, raw):
     return v
 
 
+def reviews(raw=None):
+    """{review: on}. The top-level `upkeep` of 1.2.0 counts until set_config moves it."""
+    raw = raw_config() if raw is None else raw
+    got = raw.get("reviews", {})
+    if not isinstance(got, dict):
+        raise ValueError(f"The reviews in {short(config_path())} are not a list of names and switches.")
+    old = {"upkeep": raw["upkeep"]} if "upkeep" in raw else {}
+    out = {m: {**default_config()["reviews"], **old, **got}[m] for m in REVIEWS}
+    for m, on in out.items():
+        if type(on) is not bool:
+            raise ValueError(f"The {m} review in {short(config_path())} must be true or false.")
+    return out
+
+
 def config_view():
     raw = raw_config()
     load_config()  # checks the folder lists
     defaults = default_config()
     return {"limits": limits(raw), "ranges": {key: [1, top] for key, _, top, _ in LIMITS},
             "folders": {k: raw.get(s, defaults[s]) for k, s in FOLDER_KEYS.items()},
-            "notices": switch("notices", raw), "upkeep": switch("upkeep", raw), **brands(raw)}
+            "notices": switch("notices", raw), "reviews": reviews(raw), **brands(raw)}
 
 
 def check_config(raw):
@@ -2966,12 +3046,12 @@ def check_config(raw):
     limits(raw)
     brands(raw)
     switch("notices", raw)
-    switch("upkeep", raw)
+    reviews(raw)
 
 
 def set_config(patch):
     bad = Refusal("bad patch", "Lydra could not read these settings.")
-    if not isinstance(patch, dict) or set(patch) - {"limits", "folders", "notices", "upkeep", *BRANDS}:
+    if not isinstance(patch, dict) or set(patch) - {"limits", "folders", "notices", "reviews", *BRANDS}:
         raise bad
     with state_lock("config.lock", wait=True):
         raw = dict(raw_config())
@@ -3002,8 +3082,13 @@ def set_config(patch):
                     if x not in saved and not there(p):
                         raise Refusal("missing folder", f"There is no {what} {tilde(x)}.")
                 raw[FOLDER_KEYS[k]] = v
-        for key in {"notices", "upkeep"} & set(patch):
-            raw[key] = patch[key]
+        if "notices" in patch:
+            raw["notices"] = patch["notices"]
+        if "reviews" in patch:
+            if not isinstance(patch["reviews"], dict) or set(patch["reviews"]) - set(REVIEWS):
+                raise bad
+            raw["reviews"] = {**reviews(raw), **patch["reviews"]}
+            raw.pop("upkeep", None)
         for by in set(patch) & set(BRANDS):
             new, old = patch[by], raw.get(by)
             if not isinstance(new, dict) or set(new) - set(BRANDS[by]):
@@ -3034,7 +3119,7 @@ def boxes_in(path):
 def new_tally(max_calls=0, max_proposals=0):
     """The counts of one mode run. `new` holds {id: (inbox heading, box text)} of this run's saved findings."""
     return {"calls": 0, "maxCalls": max_calls, "kept": 0, "maxProposals": max_proposals, "new": {},
-            "sessions": set(), "result": "done", "error": None, "log": [], "by": None, "model": None}
+            "sessions": set(), "result": "done", "error": None, "log": [], "by": None, "model": None, "project": None}
 
 
 TALLY = new_tally()
@@ -3126,22 +3211,28 @@ def record_run(mode, started, result, today):
            "result": result, "error": TALLY["error"] if result == "failed" else None, "calls": TALLY["calls"],
            "maxCalls": TALLY["maxCalls"], "proposals": TALLY["kept"], "maxProposals": TALLY["maxProposals"], "saved": saved,
            "sessionsRead": len(TALLY["sessions"]), "sessionsWaiting": left, "log": TALLY["log"],
-           "by": TALLY["by"], "model": TALLY["model"]}
-    write_json(runs_path(), [run] + read_json(runs_path(), [])[:RUNS_KEPT - 1])
+           "by": TALLY["by"], "model": TALLY["model"], "project": TALLY["project"]}
+    kept, seen = [], collections.Counter()
+    for r in [run] + read_json(runs_path(), []):
+        mode = r.get("mode") if isinstance(r, dict) else None
+        seen[mode] += 1
+        if mode in RUNS_KEPT and seen[mode] <= RUNS_KEPT[mode]:
+            kept.append(r if len(kept) < LOGS_KEPT else {**r, "log": []})
+    write_json(runs_path(), kept)
 
 
 def run_mode(mode, step, notifier, today, lim):
     """One mode with its record and its notice. Returns the step's code."""
     global TALLY
-    ups = not by_chatgpt() and bool(load_config()["work_roots"]) and switch("upkeep", raw_config())
     trims = not by_chatgpt()
-    TALLY = new_tally(*{"daily": (lim["dailyCalls"], lim["dailyProposals"]), "weekly": (1 + ups, lim["weeklyProposals"] + ups * UPKEEP_PROPOSALS),
+    TALLY = new_tally(*{"daily": (lim["dailyCalls"], lim["dailyProposals"]), "weekly": (1, lim["weeklyProposals"]),
+                        "upkeep": (1, lim["upkeepProposals"]),
                         "monthly": (2 + trims, lim["notesProposals"] + (1 + trims) * lim["rulesProposals"])}[mode])
     TALLY["by"] = BRAND
     TALLY["model"] = None if by_chatgpt() else reviewer()["model"]  # ChatGPT's name is known after the lookup
     started = iso_now()
     write_json(running_path(), {"mode": mode, "startedAt": started, "by": BRAND})
-    say(f"The {mode} review starts.")
+    say("The project checkup starts." if mode == "upkeep" else f"The {mode} review starts.")
     result = "failed"
     try:
         for p in (inbox_path(), left_path(), answered_path(), observations_path()):
@@ -3377,8 +3468,10 @@ def check_edits(edits, before):
 
 
 def unified(path, before, after):
-    lines = lambda b: [l if l.endswith("\n") else l + "\n" for l in (b or b"").decode("utf-8").splitlines(keepends=True)]
-    return "".join(difflib.unified_diff(lines(before), lines(after), short(path), short(path)))
+    # "\n" only: splitlines also cuts at \r and U+2028, which are text inside a line
+    lines = lambda b: re.findall(r"[^\n]*\n|[^\n]+", (b or b"").decode("utf-8"))
+    return "".join(l if l.endswith("\n") else l + "\n\\ No newline at end of file\n"
+                   for l in difflib.unified_diff(lines(before), lines(after), short(path), short(path)))
 
 
 def files_of(bid):
@@ -3609,7 +3702,7 @@ def view():
         log(str(e))
         problem = [str(e) if str(e).startswith(("The ", "Keep ")) else f"Lydra cannot read {short(config_path())}."]
     running = read_json(running_path(), {})
-    return {**out, "running": running if running and held("retro.lock") else None, "config": config,
+    return {**out, "running": running if running and held("retro.lock") else None, "config": config, "jobs": list(REVIEWS),
             "problem": " ".join(problem + unread) or None}
 
 
@@ -3656,25 +3749,34 @@ def brand_preview():
         if not sent:
             break
         calls += 1
+    on = {**reviews(), **({"upkeep": False} if by_chatgpt() else {})}
+    also = [m for m in scheduled(today, "daily" if SPLIT in ledger else None, {**ledger, **seeded(today, ledger)}, on) if m != "daily"]
     return {"sessions": list(sessions.values()), "skipped": skipped, "calls": calls, "maxCalls": max_calls,
             "waitingAfter": len(waiting(today, led, read)), "ruleFiles": len(brand_rules(load_config())),
-            "saved": len(box_views(left_path())), "modesDue": due(today, ledger)}
+            "saved": len(box_views(left_path())), "modesDue": also}
 
 
 def request_path():
     return f"{shared_dir()}/retro-request.json"
 
 
-def job():
-    """What the hub job runs: a fresh request forces its mode, else the scheduled run."""
+def job(mode=None):
+    """What a hub job runs. mode: the review of that job; None is the one job of an older Lydra.
+    A fresh request (Run now) for it starts that review by hand, else it is the scheduled run."""
     req = read_json(request_path(), {})
-    with contextlib.suppress(FileNotFoundError):
-        os.unlink(request_path())
-    at = req.get("at")
-    if req.get("mode") in ("daily", "weekly", "monthly") and isinstance(at, (int, float)) and time.time() - at < REQUEST_FRESH_S:
-        return run_daily(force=req["mode"])
+    asked = req.get("mode")
+    if not mode or asked == mode:  # a request for another job stays for that job
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(request_path())
+        at = req.get("at")
+        if asked in REVIEWS and isinstance(at, (int, float)) and time.time() - at < REQUEST_FRESH_S:
+            return run_daily(force=asked, wait=bool(mode))
+    if mode and mode != "daily":
+        for by in BRANDS:  # on or off is not read here: a bad setting must not lose the day. run_brand removes the rest
+            with brand(by):
+                set_try(mode, datetime.date.today().isoformat())
     wait_after_boot()
-    return run_daily()
+    return run_daily(only=mode, wait=bool(mode))
 
 
 JSON_COMMANDS = ("--view", "--preview", "--set", "--note", "--drop", "--apply", "--undo", "--queue")
@@ -3698,7 +3800,7 @@ def command(args):
             except ValueError:
                 raise Refusal("bad json", "Lydra could not read these settings.")
             out = set_config(patch)
-        elif name == "--queue" and rest in (["daily"], ["weekly"], ["monthly"]):
+        elif name == "--queue" and len(rest) == 1 and rest[0] in REVIEWS:
             write_json(request_path(), {"mode": rest[0], "at": time.time()})
         elif name == "--note" and len(rest) == 1:
             revise_box(rest[0], sys.stdin.read())
@@ -4779,7 +4881,7 @@ def self_test():
            and read_ledger()["_monthly"] == today_d.isoformat() and "_notes" not in read_ledger(),
            "monthly retry: only the rule-file call, no box is added twice, `_notes` is cleared by the success")
 
-        # upkeep: the project of most sessions, one attempt a week
+        # the four reviews on their own schedules; upkeep reads the project of most sessions
         hs = fresh()
         for name, n in (("busy", 2), ("quiet", 1)):
             top = f"{hs}/work/{name}"
@@ -4790,15 +4892,34 @@ def self_test():
             for i in range(n):
                 write(hs, name, f"{name}{i}", [{"type": "system", "cwd": top}] + turns(1), 5)
         globals()["CONFIG"] = {"rule_files": [], "agent_globs": [], "skill_roots": [], "exclude_roots": [], "work_roots": [f"{hs}/work"], "upkeep": True}
-        write_ledger({"_weekly": "2020-01-01", "_monthly": today_d.isoformat()})
+        day = lambda n: today_d + datetime.timedelta(days=n)
+        write_ledger({"_weekly": day(-1).isoformat(), "_monthly": day(-1).isoformat()})
         open(observations_path(), "w").write(f"{today_d.isoformat()} | {today_d.isoformat()} | aaaaaaaa | x\n")
         stub_mode(answer="sorry\n")
-        c = calls()
-        failed = run_daily(note, today=today_d, force="weekly") == 1 and calls() == c + 1 and "busy.py" in stdin_n(c + 1) and f"/{hs}/work/busy/**/.env*" in open(f"{sdir}/argv").read() and "quiet" not in stdin_n(c + 1)
+
+        def go(n, only, **kw):
+            c = calls()
+            if only != "daily":
+                set_try(only, day(n).isoformat())
+            return run_daily(note, today=day(n), only=only, **kw), calls() - c
+        first = go(0, "upkeep")
+        body = stdin()
+        ok(first == (1, 1) and "busy.py" in body and "quiet" not in body and f"/{hs}/work/busy/**/.env*" in open(f"{sdir}/argv").read()
+           and read_json(runs_path(), [])[0]["project"] == "~/work/busy" and go(0, "daily") == (0, 0) and go(1, "daily") == (1, 1) and go(2, "daily") == (0, 0),
+           "upkeep reads only the busiest project; a failed one is tried again once, by the next day's daily")
+        failed = go(2, "weekly") == (1, 1) and go(3, "daily") == (1, 1)
         stub_mode(answer=nbox("weekly after"))
-        ok(failed and run_daily(note, today=today_d, force="weekly") == 0 and calls() == c + 2 and "busy.py" not in stdin_n(c + 2)
-           and "_upkeep" not in read_ledger() and "(weekly)" in open(inbox_path()).read(),
-           "upkeep reads only the busiest project, and its failed call does not hold back the next weekly review")
+        ok(failed and go(4, "daily") == (0, 1) and go(4, "weekly") == (0, 0) and go(5, "daily") == (0, 0) and "(weekly)" in open(inbox_path()).read(),
+           "a failed weekly is tried by each daily until it succeeds, and its own job does not repeat it that day")
+        set_try("monthly", day(5).isoformat())  # the job died while it waited
+        ok(go(6, "daily") == (0, 1) and not os.path.exists(try_path("monthly")) and go(7, "daily") == (0, 0),
+           "a monthly whose job stopped before its turn is run by the next daily")
+        n = len(read_json(runs_path(), []))
+        old_view = config_view()["reviews"]["upkeep"]
+        CONFIG["reviews"] = {"weekly": False}
+        ok(old_view and reviews()["upkeep"] and go(12, "weekly") == (0, 0) and len(read_json(runs_path(), [])) == n
+           and (run_daily(note, today=day(12), force="weekly"), len(read_json(runs_path(), []))) == (0, n + 1),
+           "a review that is off makes no call and no run entry, but runs by hand; the old upkeep switch still counts")
         stub_mode(answer=NOTHING + "\n")
         mkroot(three_files)
 
@@ -5147,8 +5268,8 @@ def main():
     try:
         if args and args[0] in JSON_COMMANDS:
             return command(args)
-        if args == ["--job"]:
-            return job()
+        if args == ["--job"] or args[:1] == ["--job"] and len(args) == 2 and args[1] in REVIEWS:
+            return job(*args[1:])
         if args == ["--notice"]:
             return notice()
         if args == ["--dry-run"]:
@@ -5168,7 +5289,7 @@ def main():
         return run_daily()
     except Exception as e:
         log(f"broken: {e!r}")
-        if args in ([], ["--job"]):
+        if args[:1] in ([], ["--job"]):
             notify(f"The review stopped with an error. {plain(str(e))}", TITLE, f"{state_dir()}/retro.log")
         return 1
 

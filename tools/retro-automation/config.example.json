@@ -4,9 +4,9 @@
   "skill_roots": ["~/.claude/skills"],
   "exclude_roots": ["~/.agents/skills"],
   "work_roots": [],
-  "limits": {"dailyCalls": 15, "dailyProposals": 3, "weeklyProposals": 3, "notesProposals": 5, "rulesProposals": 3},
+  "limits": {"dailyCalls": 15, "dailyProposals": 3, "weeklyProposals": 3, "notesProposals": 5, "rulesProposals": 3, "upkeepProposals": 3},
   "notices": true,
-  "upkeep": false,
+  "reviews": {"daily": true, "weekly": true, "monthly": true, "upkeep": false},
   "claude": {"on": true, "model": "opus", "effort": "medium"},
   "chatgpt": {"on": false, "model": "sol", "effort": "medium"}
 }

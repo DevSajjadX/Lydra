@@ -17,7 +17,6 @@ on:
         required: true
       min_lydra:
         description: The oldest Lydra version that can use it
-        default: 0.8.0
         required: true
 
 permissions:
