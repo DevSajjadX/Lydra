@@ -10,7 +10,7 @@ On macOS and Linux, Lydra can run Retro for you. It starts with your last 7 days
 
 - **You decide.** Proposals wait in Lydra, under **Retro** and **Needs You**. Yes applies one, and no closes it. Retro never changes your files on its own.
 - **Your plan, your limits.** Each review uses your Claude plan for Claude sessions and your ChatGPT plan for ChatGPT sessions. You set the most calls and proposals per review. With the limits it starts with, expect about 100 calls a month for each of the two.
-- **Cleanups in your code.** Off at first. Set `"upkeep": true` in Retro's `config.json` (in Lydra's data folder, under `tools/retro-data`), and once a week Claude also reads the code of the project you worked in most, inside your project folders. It suggests up to 3 cleanups and changes nothing. A yes to one of them, in a Claude session, starts a session in that project.
+- **Project checkup.** Off at first. When you turn it on, once a week Claude also reads the code of the project you worked in most, inside your project folders. It suggests up to 3 cleanups and changes nothing. A yes to one of them, in a Claude session, starts a session in that project.
 - **More than your limit?** The most important proposals come first. The rest is saved and ranked again next time.
 - **Models.** Opus reads Claude sessions and Sol reads ChatGPT sessions, both at medium effort. You can choose others.
 - **Who sees what.** Claude sessions go only to Claude, and ChatGPT sessions only to ChatGPT. They go through the `claude` and `codex` commands on your computer. Lydra never touches your login.
