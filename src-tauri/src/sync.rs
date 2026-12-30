@@ -300,7 +300,8 @@ mod tests {
             paths: paths_in(t.path()),
             default_root: t.path().join("DefaultClaude"),
             now: NOW,
-            lock_wait: Duration::ZERO,
+            // Another test that starts a process holds a copy of the lock for a moment.
+            lock_wait: Duration::from_secs(1),
             os_supported: true,
             environment_groups: vec![],
             dry: false,
