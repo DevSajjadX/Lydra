@@ -14,6 +14,16 @@ pub struct Account {
     /// Accounts with the same group (ignoring case) sync with each other. None never syncs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
+    /// The place in `PALETTE` of its default color. None: its place in the list. See `pin_colors`.
+    #[serde(default, rename = "colorSlot", skip_serializing_if = "Option::is_none")]
+    pub color_slot: Option<usize>,
+}
+
+/// Call it before an account changes its place in the list, so each one keeps the color it has now.
+pub fn pin_colors(accts: &mut [Account]) {
+    for (i, a) in accts.iter_mut().enumerate() {
+        a.color_slot.get_or_insert(i);
+    }
 }
 
 pub const ACCOUNTS_VERSION: u32 = 2;
@@ -121,15 +131,29 @@ pub fn save(path: &Path, accts: &[Account]) -> Result<(), AccountsError> {
     std::fs::rename(&tmp, path).map_err(io)
 }
 
-/// The account's uuid: `lastKnownAccountUuid` of its `config.json`, or None while unknown.
+/// The account's uuid: `lastKnownAccountUuid` of its `config.json`, or None while unknown or signed out.
 pub fn uuid(a: &Account) -> Option<String> {
-    login(a).map(|(uuid, _)| uuid)
+    login(&a.data_dir).map(|(uuid, _)| uuid)
+}
+
+fn config(root: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&std::fs::read(root.join("config.json")).ok()?).ok()
+}
+
+/// Claude keeps `lastKnownAccountUuid` after a sign-out. It clears only this flag, and only once it knows the sign-in
+/// state (not while offline). A file without the flag counts as signed in, as in Claude itself.
+pub fn signed_out(root: &Path) -> bool {
+    config(root).is_some_and(|v| says_signed_out(&v))
+}
+
+fn says_signed_out(config: &serde_json::Value) -> bool {
+    config.get("windowSizeWasSignedIn") == Some(&false.into())
 }
 
 /// The account's uuid and its workspace. One email can own two workspaces, so the uuid alone is not a whole login.
-fn login(a: &Account) -> Option<(String, Option<String>)> {
-    let v: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(a.data_dir.join("config.json")).ok()?).ok()?;
+/// None when signed out.
+pub fn login(root: &Path) -> Option<(String, Option<String>)> {
+    let v = config(root).filter(|v| !says_signed_out(v))?;
     let text = |k: &str| v.get(k)?.as_str().filter(|s| !s.is_empty()).map(String::from);
     Some((text("lastKnownAccountUuid")?, text("lastActiveOrgUuid")))
 }
@@ -137,10 +161,10 @@ fn login(a: &Account) -> Option<(String, Option<String>)> {
 /// The first other account signed in to the same Claude account and workspace. A sign-in link that opens in the wrong
 /// window does this: it replaces that window's login.
 pub fn same_login<'a>(all: impl IntoIterator<Item = &'a Account>, a: &Account) -> Option<&'a Account> {
-    let own = login(a)?;
+    let own = login(&a.data_dir)?;
     all.into_iter().find(|o| {
         // An unknown workspace counts as the same one (fail closed).
-        o.id != a.id && login(o).is_some_and(|l| l.0 == own.0 && (l.1 == own.1 || l.1.is_none() || own.1.is_none()))
+        o.id != a.id && login(&o.data_dir).is_some_and(|l| l.0 == own.0 && (l.1 == own.1 || l.1.is_none() || own.1.is_none()))
     })
 }
 
@@ -174,6 +198,7 @@ pub fn parse_agent_setup(text: &str, home: &Path) -> Result<Vec<Account>, Accoun
                 name,
                 data_dir: expand(&d, home),
                 group: None,
+                color_slot: None,
             }),
             _ => {
                 return Err(AccountsError::Invalid(
@@ -283,6 +308,7 @@ mod tests {
             name: id.into(),
             data_dir: dir.to_path_buf(),
             group: None,
+            color_slot: None,
         }
     }
 
@@ -396,6 +422,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(uuid(&a), Some("u-1".into()));
+        // A sign-out keeps the uuid and clears only the flag.
+        for (flag, want) in [(true, Some("u-1".into())), (false, None)] {
+            let v = serde_json::json!({"lastKnownAccountUuid": "u-1", "windowSizeWasSignedIn": flag});
+            std::fs::write(t.path().join("config.json"), v.to_string()).unwrap();
+            assert_eq!(uuid(&a), want);
+        }
         std::fs::write(
             t.path().join("config.json"),
             r#"{"lastKnownAccountUuid":""}"#,

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
@@ -20,6 +20,9 @@ pub struct State {
     /// root -> its sync group and session folder in the last pass. The saved bases belong to exactly these.
     #[serde(default)]
     pub folders: BTreeMap<String, (String, String)>,
+    /// Folders of accounts removed from Lydra. Links between them and the others are split, as after leaving a group.
+    #[serde(default)]
+    pub removed: Vec<PathBuf>,
 }
 
 impl State {

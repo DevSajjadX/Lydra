@@ -50,7 +50,7 @@ describe("AddAccount", () => {
     const { onAdd, onDone, type } = setup();
     type("  Client  ");
     fireEvent.click(save());
-    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Client"));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Client", false));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
 
@@ -58,7 +58,7 @@ describe("AddAccount", () => {
     const { onAdd, type } = setup();
     type("Client");
     fireEvent.keyDown(screen.getByLabelText("Name"), { key: "Enter" });
-    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Client"));
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Client", false));
   });
 
   it("stays open and shows the backend's line when adding fails, then can try again", async () => {

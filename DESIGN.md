@@ -219,7 +219,7 @@ The parts live in `src/App.css` and `src/components/`. Use them before you write
   destructive button has red text and a red edge, never a red fill.
 - **Navigation** (`Frame.tsx`): the sidebar and the menu of places.
 - **List** (`.lrow`, `useRoving.ts`): one Tab stop. Up, Down, Home and End move. The selected row has
-  `aria-current="true"`. A list whose rows hold buttons is a grid (`Accounts.tsx`, `NeedsYou.tsx`, `Jobs.tsx`): Right reaches the button (`onGridKeyDown`). Notifications rows mark as read, so arrow keys and clicks select them, never focus alone.
+  `aria-current="true"`. A list whose rows hold buttons is a grid (`Accounts.tsx`, `NeedsYou.tsx`, `Jobs.tsx`): Right reaches the button (`onGridKeyDown`). "Edit order" in the ⋯ menu puts a grip in place of each account's chip, until Done (`sorting.ts`, the same as in Qanary): drag it, or press Space, the arrow keys and Space. Notifications rows mark as read, so arrow keys and clicks select them, never focus alone.
 - **Two panes** (`TwoPane.tsx`): list (with an optional top that stays and a foot), details and the pinned bar (`Pane`). `PaneBar`
   runs the toolbar line over both: the list's part, then the open item's head.
 - **Fact rows** (`.box.facts`, `.fact`, `Facts.tsx`): a name on the left, its value and action on the right. A long name wraps and takes at most half. `Facts.tsx` also holds an agent's claims, the command box and a run's output.

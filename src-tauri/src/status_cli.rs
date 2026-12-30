@@ -200,12 +200,13 @@ mod tests {
             at: Some(1),
             state: "ok".into(),
             source: Source::UsageBand,
-            removable: true,
+            is_default: false,
             can_trash_folder: false,
             limits: rows,
             split: None,
             use_next,
             running: false,
+            other_running: false,
             tasks: vec![],
             same_login: None,
         }
@@ -340,6 +341,7 @@ mod tests {
                 name: id.to_uppercase(),
                 data_dir: root,
                 group: None,
+                color_slot: None,
             });
         }
         let d = Dirs {

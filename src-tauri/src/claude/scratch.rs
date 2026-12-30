@@ -469,6 +469,31 @@ fn cross_links<'a>(
     out
 }
 
+/// `accts`, and each folder of an account that is gone from Lydra as an account with no group.
+fn with_removed(accts: &[Account], removed: &[PathBuf]) -> Vec<Account> {
+    let mut all = accts.to_vec();
+    for dir in removed.iter().filter(|d| accts.iter().all(|a| real_path(&a.data_dir) != real_path(d))) {
+        let id = dir.to_string_lossy().into_owned();
+        all.push(Account { name: id.clone(), id, data_dir: dir.clone(), group: None, color_slot: None });
+    }
+    all
+}
+
+/// Another account, listed or removed, still has a link into `dir`. A folder that cannot be read counts as one.
+pub fn links_into(accts: &[Account], removed: &[PathBuf], dir: &Path, projects: &Path) -> bool {
+    fn unreadable(d: &Path, depth: u8) -> bool {
+        match fs::read_dir(d) {
+            Err(e) => !matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory),
+            Ok(items) => depth > 0 && items.into_iter().any(|e| e.is_err() || e.is_ok_and(|e| unreadable(&e.path(), depth - 1))),
+        }
+    }
+    let (all, own) = (with_removed(accts, removed), real_path(dir));
+    let is_own = |a: &Account| real_path(&a.data_dir) == own;
+    unreadable(projects, 0)
+        || all.iter().any(|a| !is_own(a) && unreadable(&a.data_dir.join("scratch-workspaces"), 2))
+        || cross_links(&all, projects).iter().any(|(_, a, b)| is_own(b) && !is_own(a))
+}
+
 /// Puts a real copy of its target in place of `link`. The link stays until the copy is complete.
 fn unshare(link: &Path, a: &Account, b: &Account, ctx: &Ctx) -> io::Result<bool> {
     let target = real_path(link);
@@ -502,8 +527,9 @@ fn unshare(link: &Path, a: &Account, b: &Account, ctx: &Ctx) -> io::Result<bool>
 
 /// Accounts that left a group keep links into the other accounts' folders: each becomes a real copy, so what one
 /// account writes no longer shows in the other. A link that cannot be split is logged and tried again next pass.
-pub fn split_groups(accts: &[Account], ctx: &Ctx, c: &mut Counts) {
-    for (link, a, b) in cross_links(accts, &ctx.paths.claude_projects) {
+/// `removed`: folders of accounts that are gone from Lydra. They left every group, so their links are split too.
+pub fn split_groups(accts: &[Account], removed: &[PathBuf], ctx: &Ctx, c: &mut Counts) {
+    for (link, a, b) in cross_links(&with_removed(accts, removed), &ctx.paths.claude_projects) {
         if ctx.is_running(&a.data_dir) || ctx.is_running(&b.data_dir) {
             ctx.say(&format!(
                 "split deferred while a window is open: {}",

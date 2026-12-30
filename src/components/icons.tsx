@@ -1,7 +1,7 @@
 // Every icon in the app comes from Lucide through this file. Never draw one by hand: a hand-made gear twice read as a light/dark switch.
 import {
   Ban, ArrowRight, Bell, Calendar1, CalendarDays, CalendarRange, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight, ChevronsUp, CircleAlert, CircleArrowUp, CircleCheck, CircleDashed, CirclePause, CirclePlay, CircleStop, CircleX, ClipboardCheck, Clock, Ellipsis, Equal,
-  EyeOff, FileText, FolderSearch, Gauge, HardDrive, Info, Layers, Lightbulb, Lock, Monitor, NotebookPen, PanelLeft, Pencil, Plus, Power, RefreshCw, Search, Send, Settings, ShieldCheck, SquareTerminal, Trash2, TriangleAlert, Undo2, UsersRound, X, type LucideIcon,
+  EyeOff, FileText, FolderSearch, Gauge, GripVertical, HardDrive, Info, Layers, Lightbulb, Lock, Monitor, NotebookPen, PanelLeft, Pencil, Plus, Power, RefreshCw, Search, Send, Settings, ShieldCheck, SquareTerminal, Trash2, TriangleAlert, Undo2, UsersRound, X, type LucideIcon,
 } from "lucide-react";
 
 /** One line weight for every size: Lucide draws on a 24 grid, and the shown stroke is 1.5 px. They take the text color. */
@@ -19,6 +19,7 @@ export const XIcon = icon(X, 12);
 export const TrashIcon = icon(Trash2);
 export const NoteIcon = icon(Info, 14);
 export const MoreIcon = icon(Ellipsis);
+export const GripIcon = icon(GripVertical);
 export const ChevronDownIcon = icon(ChevronDown);
 export const ChevronRightIcon = icon(ChevronRight, 14);
 export const ArrowRightIcon = icon(ArrowRight, 14);

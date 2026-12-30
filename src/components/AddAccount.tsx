@@ -6,8 +6,10 @@ import { useMounted } from "./Views";
 interface Props {
   /** Names of the accounts that exist (the uniqueness check; the backend decides in the end). */
   names: string[];
+  /** No account uses Claude's own folder, so this one can. */
+  defaultFree?: boolean;
   /** Resolves to an error line, or null when the account was added. */
-  onAdd: (name: string) => Promise<string | null>;
+  onAdd: (name: string, defaultFolder: boolean) => Promise<string | null>;
   onDone: () => void;
   /** An error that ended after the form left the screen. */
   onStray?: (name: string, text: string) => void;
@@ -25,11 +27,13 @@ export function nameProblem(raw: string, names: string[]): string | null {
   return null;
 }
 
-export default function AddAccount({ names, onAdd, onDone, onStray }: Props) {
+export default function AddAccount({ names, defaultFree = false, onAdd, onDone, onStray }: Props) {
   const mounted = useMounted();
   const hint = useId();
   const [name, setName] = useState("");
   const [backendError, setBackendError] = useState<string | null>(null);
+  const [ownFolder, setOwnFolder] = useState(names.length === 0);
+  const folderHint = useId();
   const [saving, setSaving] = useState(false);
   const root = useDirty<HTMLElement>(name.trim() !== "");
   const errorId = useId();
@@ -40,7 +44,7 @@ export default function AddAccount({ names, onAdd, onDone, onStray }: Props) {
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    const err = await onAdd(name.trim());
+    const err = await onAdd(name.trim(), defaultFree && ownFolder);
     // A form that left the screen must not close the one that may be open now.
     if (!mounted.current) {
       if (err) onStray?.(name.trim(), `${name.trim()}: ${err}`);
@@ -80,6 +84,15 @@ export default function AddAccount({ names, onAdd, onDone, onStray }: Props) {
             />
           </label>
           <p className="hint dim" id={hint}>Up to 32 characters. You sign in inside Claude.</p>
+          {defaultFree && (
+            <div>
+              <label className="check-row">
+                <input type="checkbox" checked={ownFolder} disabled={saving} aria-describedby={folderHint} onChange={(e) => setOwnFolder(e.target.checked)} />
+                <span>Use the Claude you open without Lydra</span>
+              </label>
+              <p className="hint dim" id={folderHint}>It keeps the sign-in and sessions it already has.</p>
+            </div>
+          )}
           {(problem || backendError) && (
             <p className="hot-text" id={errorId} role="alert">
               {problem ?? backendError}

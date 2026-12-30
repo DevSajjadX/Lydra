@@ -17,8 +17,10 @@ export const saveFrame = (id: string, color: string, label: string) =>
   invoke<void>("save_frame", { id, color, label });
 /** Quits every running Claude window, syncs once, reopens them. Rejects with what did not quit. */
 export const restartAllClaude = () => invoke<void>("restart_all_claude");
-/** Creates the account and its data folder. Rejects with the line the form shows. */
-export const addAccount = (name: string) => invoke<void>("add_account", { name });
+/** Creates the account and its data folder, or gives it Claude's own folder. Rejects with the line the form shows. */
+export const addAccount = (name: string, defaultFolder: boolean) => invoke<void>("add_account", { name, defaultFolder });
+/** Saves the order of the accounts: every id, first to last. */
+export const reorderAccounts = (ids: string[]) => invoke<void>("reorder_accounts", { ids });
 /** Removes the account from Lydra. With trashFolder its folder (one Lydra made) moves to the Trash; never deleted for good. */
 export const removeAccount = (id: string, trashFolder: boolean) => invoke<void>("remove_account", { id, trashFolder });
 

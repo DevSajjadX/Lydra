@@ -18,7 +18,7 @@ export const WORK: AccountStatus = {
   at: NOW - 240_000,
   state: "ok",
   source: "usage-band",
-  removable: true,
+  isDefault: false,
   canTrashFolder: true,
   limits: [
     { kind: "five_hour", label: "5-hour", pct: 22, resetsAt: "2026-11-29T12:00:00Z", leftMs: 5_340_000, mark: 70.33, fullInMs: null, alert: null, ofWeekly: null },
@@ -28,6 +28,7 @@ export const WORK: AccountStatus = {
   split: { shares: [{ label: "Fable", pct: 7 }], restPct: 34 },
   useNext: false,
   running: false,
+  otherRunning: false,
   tasks: [],
 };
 
@@ -46,12 +47,13 @@ export const HOME: AccountStatus = {
   at: null,
   state: "no_data",
   source: "none",
-  removable: true,
+  isDefault: false,
   canTrashFolder: true,
   limits: [],
   split: null,
   useNext: false,
   running: false,
+  otherRunning: false,
   tasks: [],
 };
 

@@ -62,6 +62,7 @@ pub fn run(b: &Bootstrap) -> Report {
             name: "Claude".into(),
             data_dir: b.default_root.to_path_buf(),
             group: None,
+            color_slot: None,
         };
         match accounts::save(b.accounts_path, &[default]) {
             Ok(()) => r.default_written = true,
@@ -208,6 +209,7 @@ mod tests {
             name: "Mine".into(),
             data_dir: f.p("m"),
             group: None,
+            color_slot: None,
         }];
         accounts::save(&f.p("cfg/accounts.json"), &mine).unwrap();
         let r = f.run(Some(&src));
@@ -281,6 +283,7 @@ mod tests {
                 name: "Claude".into(),
                 data_dir: f.p("default-root"),
                 group: None,
+                color_slot: None,
             }]
         );
         let text = fs::read_to_string(f.p("cfg/accounts.json")).unwrap();

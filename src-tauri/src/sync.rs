@@ -188,13 +188,14 @@ fn pass_locked(
         }
     }
     // Every account, not only the grouped ones: one that left a group still has links to split.
-    let roots: Vec<PathBuf> = cfg.accounts.iter().map(|a| a.data_dir.clone()).collect();
+    let removed = State::load(&sp).removed;
+    let roots: Vec<PathBuf> = cfg.accounts.iter().map(|a| a.data_dir.clone()).chain(removed.iter().cloned()).collect();
     let mut ctx = Ctx::new(&cfg.paths, cfg.now, log);
     ctx.dry = cfg.dry;
     let probe = || running_roots(procs, &roots, &cfg.default_root);
     ctx.probe = Some(&probe);
     let mut counts = Counts::default();
-    split_groups(&cfg.accounts, &ctx, &mut counts);
+    split_groups(&cfg.accounts, &removed, &ctx, &mut counts);
     if groups.is_empty() {
         if counts.any() {
             log(&format!("no group to sync: {}", counts.line()));
@@ -294,6 +295,7 @@ mod tests {
             name: id.into(),
             data_dir: r.clone(),
             group: Some("Main".into()),
+            color_slot: None,
         };
         let cfg = SyncConfig {
             accounts: vec![acct("personal", &ra), acct("company", &rb)],
@@ -401,7 +403,10 @@ mod tests {
 
         sign_in("acctB", "o");
         assert!(matches!(pass(&e, &idle()).status, SyncStatus::SharedLogin(_)));
-        assert!(!wrong.exists(), "paused: nothing copied");
+        // Signing out of one of the two ends the pause, and its folder gets nothing.
+        fs::write(&cfg, json!({"lastKnownAccountUuid": "acctB", "lastActiveOrgUuid": "o", "windowSizeWasSignedIn": false}).to_string()).unwrap();
+        assert_eq!(pass(&e, &idle()).status, SyncStatus::Idle);
+        assert!(!wrong.exists(), "nothing copied");
 
         // Another workspace of the same email is a login of its own.
         sign_in("acctB", "other");
@@ -428,6 +433,7 @@ mod tests {
             name: "t".into(),
             data_dir: newr,
             group: None,
+            color_slot: None,
         });
         rec(&e.a, "1", json!({}));
         let r = pass(&e, &idle());
@@ -458,6 +464,7 @@ mod tests {
             name: "solo".into(),
             data_dir: rc,
             group: None,
+            color_slot: None,
         });
         for a in &mut e.cfg.accounts[..2] {
             a.group = Some("Work".into());
@@ -618,7 +625,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn an_account_that_left_the_group_gets_its_own_scratch_and_chat_copy() {
-        use crate::claude::scratch::enc;
+        use crate::claude::scratch::{enc, links_into};
         use std::os::unix::fs::symlink;
         let mut e = env();
         let (rc, c) = mk_root(e.t.path(), "C", "acctC");
@@ -627,6 +634,7 @@ mod tests {
             name: "left".into(),
             data_dir: rc.clone(),
             group: None,
+            color_slot: None,
         });
         let area = |i: usize, acct: &str| {
             let d = e.cfg.accounts[i].data_dir.join("scratch-workspaces");
@@ -662,6 +670,26 @@ mod tests {
         assert_eq!(kept.unwrap(), "one\n", "the other account's chat stays");
         assert!(linked(b.join("s1")) && linked(chat(&b.join("s1"))));
         assert_eq!(pass(&e, &idle()).counts, Counts::default(), "stable");
+
+        // The account whose folder the other one links into is removed from Lydra. No group is left.
+        let gone = e.cfg.accounts.remove(0).data_dir;
+        // The removed account's folder links into the other one too.
+        let b_root = e.cfg.accounts[0].data_dir.clone();
+        let back = a.join("s2");
+        mkdir(&b.join("s2"), &[("f", "z")]);
+        symlink(real_path(&b.join("s2")), &back).unwrap();
+        let blocks = |e: &Env| links_into(&[], &[gone.clone(), b_root.clone()], &b_root, &e.cfg.paths.claude_projects);
+        assert!(blocks(&e), "b cannot go to the Trash yet");
+        let mut st = State::load(&e.cfg.paths.state_file());
+        st.removed.push(gone.clone());
+        st.save(&e.cfg.paths.state_file()).unwrap();
+        let r = pass(&e, &running(&[&gone]));
+        assert_eq!((r.status, r.counts.deferred), (SyncStatus::Idle, 3));
+        assert_eq!(pass(&e, &idle()).counts.repaired, 3);
+        assert!(!linked(b.join("s1")) && !linked(chat(&b.join("s1"))));
+        assert_eq!(fs::read_to_string(b.join("s1/sub/g")).unwrap(), "y");
+        assert!(a.join("s1/f").exists() && !linked(back.clone()) && !blocks(&e));
+        assert_eq!(fs::read_to_string(back.join("f")).unwrap(), "z");
     }
 
     // review F3 / py: dry-run changes nothing

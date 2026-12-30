@@ -364,6 +364,7 @@ mod tests {
             name: "Work".into(),
             data_dir: root.to_path_buf(),
             group: None,
+            color_slot: None,
         }
     }
 
@@ -485,6 +486,7 @@ mod tests {
                 name: id.to_string(),
                 data_dir: r.clone(),
                 group: None,
+                color_slot: None,
             })
             .collect();
         let ops = Fake::new(None);
@@ -642,6 +644,7 @@ mod tests {
             name: id.to_uppercase(),
             data_dir: root.to_path_buf(),
             group: None,
+            color_slot: None,
         }
     }
 

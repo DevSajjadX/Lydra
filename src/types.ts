@@ -56,8 +56,8 @@ export interface AccountStatus {
   at: number | null;
   state: "ok" | "no_data" | "unreadable";
   source: "usage-band" | "history" | "none";
-  /** False for the default account: it cannot be removed. */
-  removable: boolean;
+  /** On Claude's own folder, the one a start without Lydra uses. */
+  isDefault: boolean;
   /** A folder Lydra created: Remove may offer to move it to the Trash. */
   canTrashFolder: boolean;
   limits: LimitRow[];
@@ -66,6 +66,8 @@ export interface AccountStatus {
   useNext: boolean;
   /** A Claude window runs on this account (true when detection failed). */
   running: boolean;
+  /** Another Claude window is open, listed here or not. */
+  otherRunning: boolean;
   tasks: Task[];
 }
 

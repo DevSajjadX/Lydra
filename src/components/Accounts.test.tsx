@@ -25,15 +25,14 @@ const noop = () => {};
 type Props = Partial<React.ComponentProps<typeof AccountDetails>> & { a: AccountStatus };
 
 /** One account's row and details, with the selection its parent (App) owns. */
-function Card({ a, opening = false, openError, onOpen = noop, otherRunning = false, ...p }: Props) {
+function Card({ a, opening = false, openError, onOpen = noop, ...p }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
-  const accounts = otherRunning ? [a, { ...HOME, id: "other", name: "Other", running: true }] : [a];
   return (
     <>
-      <AccountList p={payload(accounts)} selected={selected} opening={new Set(opening ? [a.id] : [])} openErrors={openError ? { [a.id]: openError } : {}}
-        onSelect={setSelected} onShow={setSelected} onOpen={onOpen} onEnvironments={async () => null} onRename={async () => null} />
+      <AccountList p={payload([a])} selected={selected} opening={new Set(opening ? [a.id] : [])} openErrors={openError ? { [a.id]: openError } : {}}
+        onSelect={setSelected} onShow={setSelected} onOpen={onOpen} onReorder={noop} onEnvironments={async () => null} onRename={async () => null} />
       <section aria-label="details">
-        <AccountDetails a={a} nowMs={NOW} opening={opening} openError={openError} otherRunning={otherRunning} sessions={0} onSessions={noop} onOpen={onOpen}
+        <AccountDetails a={a} nowMs={NOW} opening={opening} openError={openError} sessions={0} onSessions={noop} onOpen={onOpen}
           onSaveFrame={async () => null} onRemove={async () => null} groups={[] as GroupInfo[]} canMove={false} onSetGroup={async () => null} {...p} />
       </section>
     </>
@@ -158,9 +157,10 @@ describe("Account row and details", () => {
       expect(await screen.findByText("A sync is running. Try again in a moment.")).toBeInTheDocument();
     });
 
-    it("is not offered for the default account", () => {
-      render(<Card a={{ ...WORK, removable: false }} />);
-      expect(screen.queryByRole("button", { name: "Remove account…" })).toBeNull();
+    it("is offered for the default account, without the Trash", () => {
+      render(<Card a={{ ...WORK, isDefault: true, canTrashFolder: false }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Remove account…" }));
+      expect(screen.queryByRole("checkbox")).toBeNull();
     });
   });
 
@@ -246,7 +246,7 @@ describe("Account row and details", () => {
   });
 
   it("warns on an unresolved card while another account runs", () => {
-    render(<Card a={{ ...HOME, resolved: false }} otherRunning />);
+    render(<Card a={{ ...HOME, resolved: false, otherRunning: true }} />);
     expect(within(row("Home")).getByText(NOTE)).toBeInTheDocument();
     expect(within(details()).getByText(NOTE)).toBeInTheDocument();
   });
@@ -257,7 +257,7 @@ describe("Account row and details", () => {
   });
 
   it("hides the sign-in note on a resolved account", () => {
-    render(<Card a={HOME} otherRunning />);
+    render(<Card a={{ ...HOME, otherRunning: true }} />);
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 

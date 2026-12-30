@@ -33,7 +33,7 @@ pub struct AccountStatus {
     /// The label strip's shade.
     pub solid: String,
     pub side: Side,
-    /// False while `config.json` has no `lastKnownAccountUuid`.
+    /// False while `accounts::uuid` knows no login: never signed in, or signed out.
     pub resolved: bool,
     /// The name of another account with the same Claude login: one of the two is in the wrong window.
     pub same_login: Option<String>,
@@ -44,8 +44,8 @@ pub struct AccountStatus {
     /// "ok", "no_data" or "unreadable".
     pub state: String,
     pub source: Source,
-    /// False for the default account (the one that runs without `--user-data-dir`): it cannot be removed.
-    pub removable: bool,
+    /// On Claude's own folder: it runs without `--user-data-dir`.
+    pub is_default: bool,
     /// A folder Lydra created (see `manage::is_lydra_folder`): Remove may offer to move it to the Trash.
     pub can_trash_folder: bool,
     pub limits: Vec<LimitRow>,
@@ -54,6 +54,8 @@ pub struct AccountStatus {
     pub use_next: bool,
     /// A main Claude process runs on this root. A detection error counts as running (fail closed).
     pub running: bool,
+    /// Another Claude window is open, listed in Lydra or not: a sign-in can land there.
+    pub other_running: bool,
     /// Scheduled tasks under this root (read only).
     pub tasks: Vec<Task>,
 }
@@ -70,7 +72,8 @@ pub struct StatusInput<'a> {
 }
 
 pub fn build(inp: &StatusInput, procs: &dyn ProcessSource) -> Vec<AccountStatus> {
-    let roots: Vec<_> = inp.accounts.iter().map(|a| a.data_dir.clone()).collect();
+    // Claude's own folder and removed accounts too: their windows can run without being listed here.
+    let roots: Vec<_> = inp.accounts.iter().map(|a| a.data_dir.clone()).chain([inp.default_root.to_path_buf()]).chain(inp.state.removed.iter().cloned()).collect();
     // A listing error means we cannot tell what runs: no account claims new sessions (nothing is written here).
     let listed = main_procs(procs, &roots, inp.default_root);
     let detect_failed = listed.is_err();
@@ -81,7 +84,9 @@ pub fn build(inp: &StatusInput, procs: &dyn ProcessSource) -> Vec<AccountStatus>
         .enumerate()
         .map(|(i, a)| {
             let mut s = one(inp, &running, i, a);
-            s.running = detect_failed || running.contains_key(&real_path(&a.data_dir));
+            let own = real_path(&a.data_dir);
+            s.running = detect_failed || running.contains_key(&own);
+            s.other_running = detect_failed || running.keys().any(|r| *r != own);
             s
         })
         .collect();
@@ -111,14 +116,14 @@ impl AccountStatus {
     }
 }
 
-fn default_frame(name: &str, i: usize) -> frames::Frame {
-    let upper = name.to_uppercase();
+fn default_frame(a: &Account, i: usize) -> frames::Frame {
+    let upper = a.name.to_uppercase();
     let label = if frames::label_ok(&upper) {
         upper
     } else {
         String::new()
     };
-    let color = PALETTE[i % PALETTE.len()].1;
+    let color = PALETTE[a.color_slot.unwrap_or(i) % PALETTE.len()].1;
     frames::Frame {
         side: if label.is_empty() {
             Side::Off
@@ -141,11 +146,11 @@ fn one(
     let same_login = accounts::same_login(inp.accounts, a).map(|o| o.name.clone());
     // A frame belongs to a login. On a shared one it would give both accounts the same label, so each shows its name.
     let frame = if same_login.is_some() {
-        frames::Frame { label: String::new(), side: Side::Off, ..default_frame(&a.name, i) }
+        frames::Frame { label: String::new(), side: Side::Off, ..default_frame(a, i) }
     } else {
         uuid.as_deref()
             .and_then(|u| frames::read(&frames::frame_path(inp.config_dir, u)))
-            .unwrap_or_else(|| default_frame(&a.name, i))
+            .unwrap_or_else(|| default_frame(a, i))
     };
     let band = uuid
         .as_deref()
@@ -167,12 +172,13 @@ fn one(
         at: None,
         state: "no_data".into(),
         source: Source::None,
-        removable: real_path(&a.data_dir) != real_path(inp.default_root),
+        is_default: real_path(&a.data_dir) == real_path(inp.default_root),
         can_trash_folder: super::manage::is_lydra_folder(a, inp.accounts_dir, inp.default_root),
         limits: vec![],
         split: None,
         use_next: false,
         running: false,
+        other_running: false,
         tasks: tasks::list(&a.data_dir),
     };
     match band {
@@ -240,6 +246,7 @@ mod tests {
                     name: format!("{id} name"),
                     data_dir: d,
                     group: None,
+                    color_slot: None,
                 }
             })
             .collect();
@@ -360,7 +367,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_default_account_cannot_be_removed() {
+    fn the_account_on_claudes_own_folder_is_the_default() {
         let f = fx(&[("a", Some("u-a")), ("b", Some("u-b"))]);
         let cfg = f.cfg();
         let default = f.accts[0].data_dir.clone();
@@ -375,7 +382,7 @@ mod tests {
             },
             &Fake(vec![]),
         );
-        assert_eq!((all[0].removable, all[1].removable), (false, true));
+        assert_eq!((all[0].is_default, all[1].is_default), (true, false));
     }
 
     #[test]

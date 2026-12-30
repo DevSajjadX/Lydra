@@ -165,6 +165,7 @@ pub fn run() {
             commands::save_frame,
             commands::add_account,
             commands::remove_account,
+            commands::reorder_accounts,
             commands::set_account_group,
             commands::set_group_environments,
             commands::rename_group,

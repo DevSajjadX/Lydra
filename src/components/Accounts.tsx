@@ -1,6 +1,6 @@
 // The Accounts list: a grid of sync groups and account rows with one Tab stop, its toolbar menu and the sync line.
 import choices from "../choices.json";
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { attentionFor } from "../attention";
 import { firstGrapheme, fmtSpan, groupKey, OLD_READING_MS, shownName, textOn, updatedText } from "../format";
 import { LINUX } from "../system";
@@ -9,7 +9,13 @@ import GroupHeader from "./GroupHeader";
 import { Meter, pctClass } from "./LimitRow";
 import Menu from "./Menu";
 import type { GroupInfo } from "./MoveTo";
-import { MoreIcon, SyncIcon } from "./icons";
+import { GripIcon, MoreIcon, SyncIcon } from "./icons";
+import {
+  DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent, type UniqueIdentifier,
+} from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { VERTICAL_SCROLL, noMotion, settleDrop, sortCollision, verticalOnly } from "./sorting";
 import { useRoving } from "./useRoving";
 import { useRowSlides } from "./motion";
 
@@ -52,10 +58,8 @@ const SIGN_IN_ROW = LINUX ? SIGN_IN_NOTE : "Quit your other Claude windows first
 
 export const SAME_LOGIN_NOTE = "One of the two has the wrong sign-in. Quit all Claude windows, open that account here, sign out in Claude, then sign in again.";
 
-/** Another account has a Claude window open. */
-export const othersRunning = (all: AccountStatus[], id: string) => all.some((o) => o.id !== id && o.running);
 /** On Linux the browser finds this account only for a while after its Open (`sign_in_route.rs`), whatever else runs. */
-export const signInNote = (a: AccountStatus, otherRunning: boolean) => !a.resolved && (LINUX ? a.removable : otherRunning);
+export const signInNote = (a: AccountStatus) => !a.resolved && (LINUX ? !a.isDefault : a.otherRunning);
 
 export function Chip({ a }: { a: AccountStatus }) {
   return (
@@ -88,23 +92,25 @@ export interface RowProps {
   /** The account is being removed: it cannot open. */
   leaving: boolean;
   openError?: string;
-  /** Another account has a Claude window open. */
-  otherRunning: boolean;
   /** Focus moved here: it becomes the selected account. */
   onSelect: (id: string) => void;
   /** A click or Return: the details are what the user wants. */
   onShow: (id: string, focus: boolean) => void;
   onOpen: (id: string) => void;
+  /** While the order is edited: the grip in place of the chip. */
+  sort?: ReturnType<typeof useSortable>;
+  /** The order is edited, so the row neither opens nor shows its details. */
+  ordering?: boolean;
 }
 
-export function AccountRow({ a, selected, nowMs, opening, leaving, openError, otherRunning, onSelect, onShow, onOpen }: RowProps) {
+export function AccountRow({ a, selected, nowMs, opening, leaving, openError, onSelect, onShow, onOpen, sort, ordering }: RowProps) {
   const sub = useId();
   const s = problemOf(a);
   // An old reading shows its age on the row itself; a fresh one only in the details.
   const old = a.at != null && nowMs - a.at > OLD_READING_MS;
   const week = a.limits.find((l) => l.kind === "seven_day");
   const minis = a.state === "ok" ? displayOrder(a.limits).filter((l) => l.kind in RANK) : [];
-  const note = signInNote(a, otherRunning);
+  const note = signInNote(a);
   const status = (
     <>
       {s ? (
@@ -119,13 +125,21 @@ export function AccountRow({ a, selected, nowMs, opening, leaving, openError, ot
     </>
   );
   return (
-    <div role="row" className={`acct${minis.length ? "" : " no-meters"}`} data-row data-row-id={a.id} data-slide={a.id} tabIndex={-1}
+    <div role="row" className={`acct${minis.length ? "" : " no-meters"}`} data-row={ordering ? undefined : true} data-row-id={a.id} data-slide={a.id} tabIndex={-1}
       aria-label={`${shownName(a)}${a.useNext ? ", use next" : ""}`} aria-describedby={minis.length ? `${sub} ${sub}m` : sub} aria-selected={selected} aria-current={selected || undefined}
-      onFocus={(e) => e.target === e.currentTarget && onSelect(a.id)}
-      onClick={() => onShow(a.id, false)}
-      onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); onShow(a.id, true); } }}>
+      {...(ordering ? {} : {
+        onFocus: (e: React.FocusEvent) => { if (e.target === e.currentTarget) onSelect(a.id); },
+        onClick: () => onShow(a.id, false),
+        onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); onShow(a.id, true); } },
+      })}
+      ref={sort?.setNodeRef} data-dragging={sort?.isDragging || undefined}
+      style={sort && { transform: CSS.Translate.toString(sort.transform), transition: sort.transition, zIndex: sort.isDragging ? 2 : undefined }}>
       <div role="gridcell" className="acct-cell">
-        <Chip a={a} />
+        {sort ? (
+          <button type="button" className="grip" data-grip={a.id} title="Drag to reorder" {...sort.listeners} {...sort.attributes} aria-label={`Reorder ${shownName(a)}`}><GripIcon /></button>
+        ) : (
+          <Chip a={a} />
+        )}
         <span className="acct-name">
           <span><bdi>{shownName(a)}</bdi></span>
           {a.useNext && <span className="tag use-next">Use next</span>}
@@ -154,7 +168,7 @@ export function AccountRow({ a, selected, nowMs, opening, leaving, openError, ot
           </>
         )}
       </div>
-      <div role="gridcell" className="acct-open">
+      <div role="gridcell" className="acct-open" style={ordering ? { visibility: "hidden" } : undefined}>
         <OpenButton a={a} opening={opening} off={leaving} onOpen={onOpen} tabIndex={-1} />
       </div>
       {note && (
@@ -163,6 +177,36 @@ export function AccountRow({ a, selected, nowMs, opening, leaving, openError, ot
         </div>
       )}
     </div>
+  );
+}
+
+function SortableRow(p: RowProps) {
+  return <AccountRow {...p} sort={useSortable({ id: p.a.id, transition: noMotion() ? null : undefined })} />;
+}
+
+/** Drag by the grip, or Space, the arrow keys and Space again. A drag stays in its section: another group shares sessions. */
+function Sortable({ rows, dragging, onOrder, children }: { rows: AccountStatus[]; dragging?: RefObject<boolean>; onOrder: (ids: string[]) => void; children: ReactNode }) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const ids = rows.map((a) => a.id);
+  // An account can leave while its row is dragged.
+  const place = (id: UniqueIdentifier, at: UniqueIdentifier = id) => ids.includes(String(id)) ? `${shownName(rows[ids.indexOf(String(id))])} is at ${ids.indexOf(String(at)) + 1} of ${ids.length}.` : "";
+  const say = ({ active, over }: Pick<DragEndEvent, "active" | "over">) => place(active.id, over?.id);
+  // Later: the Escape that ends a drag reaches the window after this.
+  const ended = () => setTimeout(() => { if (dragging) dragging.current = false; });
+  return (
+    <DndContext sensors={sensors} collisionDetection={sortCollision} modifiers={[verticalOnly]} autoScroll={VERTICAL_SCROLL}
+      accessibility={{ container: document.body, announcements: { onDragStart: say, onDragOver: say, onDragEnd: say, onDragCancel: ({ active }) => place(active.id) } }}
+      onDragStart={() => { if (dragging) dragging.current = true; }} onDragCancel={ended}
+      onDragEnd={({ active, over, activatorEvent }) => {
+        ended();
+        settleDrop((activatorEvent.target as Element).closest(".acct"));
+        if (over && over.id !== active.id && ids.includes(String(active.id))) onOrder(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+      }}>
+      <SortableContext items={ids} strategy={verticalListSortingStrategy}>{children}</SortableContext>
+    </DndContext>
   );
 }
 
@@ -176,16 +220,23 @@ interface ListProps {
   onSelect: RowProps["onSelect"];
   onShow: RowProps["onShow"];
   onOpen: RowProps["onOpen"];
+  /** "Edit order" is on. */
+  ordering?: boolean;
+  /** A row is held. */
+  dragging?: RefObject<boolean>;
+  /** A new order: every account, first to last. */
+  onReorder: (ids: string[]) => void;
   onEnvironments: (group: string, on: boolean) => Promise<string | null>;
   onRename: (from: string, to: string) => Promise<string | null>;
   onStray?: (group: string, act: "rename" | "environments", text: string) => void;
 }
 
-export function AccountList({ p, selected, opening, removing = {}, openErrors, onSelect, onShow, onOpen, onEnvironments, onRename, onStray }: ListProps) {
+export function AccountList({ p, selected, opening, removing = {}, openErrors, onSelect, onShow, onOpen, ordering = false, dragging, onReorder, onEnvironments, onRename, onStray }: ListProps) {
   const roving = useRoving<HTMLDivElement>();
   const uid = useId();
-  const { groups, sections } = sectionsOf(p);
-  useRowSlides(roving.ref, sections.map((s) => [s.group?.name ?? "", ...s.rows.map((a) => a.id)].join("\n")).join("\n\n"));
+  const { groups, sections, order } = sectionsOf(p);
+  const keys = sections.map((s) => [s.group?.name ?? "", ...s.rows.map((a) => a.id)].join("\n")).join("\n\n");
+  useRowSlides(roving.ref, keys, !ordering); // a drop plays its own
   // The group's header sticks over the list: a focused row scrolls in below it, however tall it is.
   const clearHeader = (e: React.FocusEvent<HTMLElement>) => {
     roving.onFocus(e);
@@ -196,14 +247,28 @@ export function AccountList({ p, selected, opening, removing = {}, openErrors, o
     // WebKit focuses the row when its Open is pressed: a scroll then would move the button before the release.
     if (row.matches(":focus-visible")) row.scrollIntoView?.({ block: "nearest" });
   };
+  const rowsOf = (rows: AccountStatus[]) => {
+    const sorts = ordering && rows.length > 1;
+    const Row = sorts ? SortableRow : AccountRow;
+    const list = rows.map((a) => (
+      <Row key={a.id} a={a} selected={selected === a.id} nowMs={p.nowMs} opening={opening.has(a.id)} leaving={a.id in removing} openError={openErrors[a.id]}
+        onSelect={onSelect} onShow={onShow} onOpen={onOpen} ordering={ordering} />
+    ));
+    if (!sorts) return list;
+    const ids = new Set(rows.map((a) => a.id));
+    return <Sortable rows={rows} dragging={dragging} onOrder={(moved) => { const next = [...moved]; onReorder(order.map((id) => (ids.has(id) ? next.shift()! : id))); }}>{list}</Sortable>;
+  };
   return (
     <>
-      {p.syncEnabled && p.accounts.length > 1 && groups.length === 0 && <p className="dim list-note">Accounts don't share sessions. To sync two, select one and choose Move to…</p>}
-      <div role="grid" className="acct-grid" aria-label="Accounts" ref={roving.ref} onFocus={clearHeader} onKeyDown={roving.onGridKeyDown}>
+      {p.syncEnabled && p.accounts.length > 1 && groups.length === 0 && <p className="dim list-note">
+        {ordering && <span className="over">Drag an account by its handle to change the order.</span>}
+        <span style={ordering ? { visibility: "hidden" } : undefined}>Accounts don't share sessions. To sync two, select one and choose Move to…</span>
+      </p>}
+      <div role="grid" className="acct-grid" aria-label="Accounts" ref={roving.ref} data-ordering={ordering || undefined} onFocus={ordering ? undefined : clearHeader} onKeyDown={ordering ? undefined : roving.onGridKeyDown}>
         {sections.map((sec, i) => (
           <div key={sec.group ? `g:${sec.group.name}` : `none-${!!sec.flat}`} role="rowgroup" aria-labelledby={sec.flat ? undefined : `${uid}-${i}`}>
             {sec.group ? (
-              <GroupHeader id={`${uid}-${i}`} group={sec.group} names={p.groups} syncEnabled={p.syncEnabled} onStray={onStray && ((act, text) => onStray(sec.group!.name, act, text))}
+              <GroupHeader id={`${uid}-${i}`} group={sec.group} names={p.groups} ordering={ordering} syncEnabled={p.syncEnabled} onStray={onStray && ((act, text) => onStray(sec.group!.name, act, text))}
                 onEnvironments={(on) => onEnvironments(sec.group!.name, on)} onRename={(to) => onRename(sec.group!.name, to)} />
             ) : (
               !sec.flat && (
@@ -212,10 +277,7 @@ export function AccountList({ p, selected, opening, removing = {}, openErrors, o
                 </div>
               )
             )}
-            {sec.rows.map((a) => (
-              <AccountRow key={a.id} a={a} selected={selected === a.id} nowMs={p.nowMs} opening={opening.has(a.id)} leaving={a.id in removing} openError={openErrors[a.id]}
-                otherRunning={othersRunning(p.accounts, a.id)} onSelect={onSelect} onShow={onShow} onOpen={onOpen} />
-            ))}
+            {rowsOf(sec.rows)}
           </div>
         ))}
       </div>
@@ -224,7 +286,7 @@ export function AccountList({ p, selected, opening, removing = {}, openErrors, o
 }
 
 /** The toolbar's ⋯. `onRestartAll` is macOS only, like the button in Settings. */
-export function AccountsMenu({ onRefresh, onRestartAll, restarting }: { onRefresh: () => void; onRestartAll?: () => void; restarting: boolean }) {
+export function AccountsMenu({ onRefresh, onRestartAll, restarting, ordering, onOrder }: { onRefresh: () => void; onRestartAll?: () => void; restarting: boolean; ordering: boolean; /** Absent when no account has another to change places with. */ onOrder?: () => void }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const close = (refocus: boolean) => {
@@ -245,6 +307,7 @@ export function AccountsMenu({ onRefresh, onRestartAll, restarting }: { onRefres
       </button>
       {open && (
         <Menu anchor={btn} onClose={close} label="More actions" className="more-menu">
+          {onOrder && item(ordering ? "Done editing order" : "Edit order", onOrder)}
           {item("Refresh", onRefresh)}
           {onRestartAll && item(restarting ? "Restarting…" : "Restart all Claude windows…", onRestartAll, restarting)}
         </Menu>

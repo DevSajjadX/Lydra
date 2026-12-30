@@ -31,8 +31,6 @@ interface Props {
   openError?: string;
   /** One column: the list and its alerts are hidden. */
   alone?: boolean;
-  /** Another account has a Claude window open. */
-  otherRunning: boolean;
   /** Live Claude Code sessions on this account; 0 when none or not read. */
   sessions: number;
   onSessions: () => void;
@@ -111,8 +109,8 @@ function useRemove({ a, off, asking, setAsking, removing, onRemove, onStray }: R
     if (err) back();
   };
 
-  // Only a folder Lydra made can be added back.
-  const stays = `Its Claude folder stays on disk${a.canTrashFolder ? ", so you can add it back" : ""}.`;
+  // Only a folder Lydra made and Claude's own can be added back.
+  const stays = `Its Claude folder stays on disk${a.canTrashFolder || a.isDefault ? ", so you can add it back" : ""}.`;
   return {
     shown,
     button: (
@@ -195,7 +193,7 @@ function TaskList({ tasks, nowMs }: { tasks: Task[]; nowMs: number }) {
   );
 }
 
-export default function AccountDetails({ a, nowMs, opening, openError, alone, otherRunning, sessions, onSessions, onOpen, onSaveFrame, onRemove, groups, canMove, onSetGroup, removing, moving, onStray, onEngaged, onEditing }: Props) {
+export default function AccountDetails({ a, nowMs, opening, openError, alone, sessions, onSessions, onOpen, onSaveFrame, onRemove, groups, canMove, onSetGroup, removing, moving, onStray, onEngaged, onEditing }: Props) {
   const [editing, setEditing] = useState(false);
   const [askRemove, setAskRemove] = useState(false);
   const [move, setMove] = useState({ engaged: false, confirm: false, naming: false });
@@ -221,18 +219,18 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, ot
   }, [openError]);
 
   const s = problemOf(a);
-  const note = signInNote(a, otherRunning);
+  const note = signInNote(a);
   const busy = removing != null || moving === true;
   const named = (act: "label" | "move" | "remove") => (text: string) => onStray?.(act, `${shownName(a)}: ${text}`);
   const remove = useRemove({ a, off: moving === true, asking: askRemove, setAsking: setAskRemove, removing, onRemove, onStray: named("remove") });
-  const asking = a.removable && remove.shown;
+  const asking = remove.shown;
 
   if (editing) return <FrameEditor a={a} onSave={(c, l) => onSaveFrame(a.id, c, l)} onDone={() => { setEditing(false); nudge(-1, ".pane-details"); }} onStray={named("label")} />;
 
   return (
     // While naming the bar keeps its height, so the Move to menu's button does not move.
     // Only the question's buttons are guarded: Open answers at once.
-    <Pane arm={asking ? "remove" : undefined} note={a.removable && remove.note} action={asking ? remove.actions : !move.confirm && <OpenButton a={a} opening={opening} onOpen={onOpen} long className={`primary${move.naming ? " unseen" : ""}`} />}>
+    <Pane arm={asking ? "remove" : undefined} note={remove.note} action={asking ? remove.actions : !move.confirm && <OpenButton a={a} opening={opening} onOpen={onOpen} long className={`primary${move.naming ? " unseen" : ""}`} />}>
       <div className="details">
         {/* The row's copy is the alert, except in one column, where the row is hidden. */}
         {openError && <p ref={openErr} className="open-error" role={alone ? "alert" : undefined}>{openError}</p>}
@@ -284,7 +282,7 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, ot
             </div>
           )}
         </div>
-        {a.removable && remove.button}
+        {remove.button}
       </div>
     </Pane>
   );

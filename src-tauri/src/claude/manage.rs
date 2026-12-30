@@ -4,7 +4,8 @@
 use super::accounts::{self, Account};
 use super::process::{running_roots, ProcessSource};
 use super::runctl::{acquire, State};
-use super::{real_path, root_key, SyncPaths};
+use super::scratch::{links_into, split_groups};
+use super::{real_path, root_key, Counts, Ctx, SyncPaths};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -196,20 +197,31 @@ pub fn rename_group(accounts_path: &Path, from: &str, to: &str) -> Result<String
     Ok(to)
 }
 
+/// Saves the accounts in the order of `ids`. One that `ids` does not name (just added) goes last; an unknown id is ignored.
+pub fn reorder(accounts_path: &Path, ids: &[String]) -> Result<(), String> {
+    let mut list = accounts::load(accounts_path).map_err(|e| e.to_string())?;
+    accounts::pin_colors(&mut list);
+    list.sort_by_key(|a| ids.iter().position(|id| *id == a.id).unwrap_or(usize::MAX));
+    accounts::save(accounts_path, &list).map_err(|e| e.to_string())
+}
+
 /// Appends a new account and creates its data folder when missing. An existing folder is left as it is.
+/// `folder`: Claude's default folder, for an account that takes it back. None: a folder of its own.
 pub fn add_account(
     accounts_path: &Path,
     accounts_dir: &Path,
     name: &str,
+    folder: Option<&Path>,
 ) -> Result<Account, String> {
     let mut list = accounts::load(accounts_path).map_err(|e| e.to_string())?;
     let name = validate_name(name, &list)?;
     let id = unique_id(&slug(&name), &list);
     let account = Account {
-        data_dir: data_dir_for(accounts_dir, &id),
+        data_dir: folder.map_or_else(|| data_dir_for(accounts_dir, &id), Path::to_path_buf),
         id,
         name,
         group: None,
+        color_slot: (0..).find(|n| list.iter().enumerate().all(|(i, a)| a.color_slot.unwrap_or(i) != *n)),
     };
     list.push(account.clone());
     accounts::validate(&list).map_err(|e| e.to_string())?;
@@ -223,7 +235,7 @@ pub fn add_account(
 
 /// Removes the `accounts.json` entry and Lydra's state for it. The data folder and Claude's files stay,
 /// unless `trash_folder` is set: then a folder Lydra created, with no Claude running on it, moves to the Trash
-/// (never deleted for good). The default account cannot be removed.
+/// (never deleted for good).
 pub fn remove_account(
     accounts_path: &Path,
     default_root: &Path,
@@ -238,9 +250,6 @@ pub fn remove_account(
         .iter()
         .position(|a| a.id == id)
         .ok_or_else(|| format!("Unknown account {id:?}."))?;
-    if real_path(&list[at].data_dir) == real_path(default_root) {
-        return Err("You can't remove the default account.".into());
-    }
     if trash_folder {
         let dir = &list[at].data_dir;
         if !is_lydra_folder(&list[at], accounts_dir, default_root) {
@@ -261,13 +270,31 @@ pub fn remove_account(
     )
     .map_err(|e| e.to_string())?
     .ok_or("A sync is running. Try again in a moment.")?;
+    accounts::pin_colors(&mut list);
     let removed = list.remove(at);
-    accounts::save(accounts_path, &list).map_err(|e| e.to_string())?;
-    let key = root_key(&removed.data_dir);
     let mut st = State::load(&paths.state_file());
+    if !st.removed.contains(&removed.data_dir) {
+        st.removed.push(removed.data_dir.clone());
+    }
+    if trash_folder {
+        // The others, removed ones too, get their own copy of what they share with this folder first.
+        let roots: Vec<PathBuf> = list.iter().map(|a| a.data_dir.clone()).chain(st.removed.iter().cloned()).collect();
+        let probe = || running_roots(procs, &roots, default_root);
+        let mut ctx = Ctx::new(paths, 0.0, &|_| {});
+        ctx.probe = Some(&probe);
+        split_groups(&list, &st.removed, &ctx, &mut Counts::default());
+        if links_into(&list, &st.removed, &removed.data_dir, &paths.claude_projects) {
+            return Err("Another account still uses files in this folder. Quit all Claude windows, then try again.".into());
+        }
+    }
+    let key = root_key(&removed.data_dir);
     st.resolved_roots.retain(|r| *r != key);
     st.written.remove(&key);
+    // Back in a group later, it joins as a new account.
+    st.folders.remove(&key);
+    // Before the list: a removal that fails here can be tried again, and a listed account in `removed` changes nothing.
     st.save(&paths.state_file()).map_err(|e| e.to_string())?;
+    accounts::save(accounts_path, &list).map_err(|e| e.to_string())?;
     if trash_folder {
         move_to_trash(&removed.data_dir)
             .map_err(|e| format!("Removed from Lydra. The folder could not be moved to the Trash: {e}"))?;
@@ -307,6 +334,7 @@ mod tests {
             name: name.into(),
             data_dir: dir.to_path_buf(),
             group: None,
+            color_slot: None,
         }
     }
 
@@ -459,7 +487,7 @@ mod tests {
     fn add_creates_the_folder_and_appends_atomically() {
         let f = Fx::new();
         f.seed_default();
-        let a = add_account(&f.file(), &f.accounts_dir(), "  Work Account ").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "  Work Account ", None).unwrap();
         assert_eq!(
             (a.id.as_str(), a.name.as_str()),
             ("work-account", "Work Account")
@@ -480,7 +508,7 @@ mod tests {
     #[test]
     fn add_works_when_there_is_no_accounts_file_yet() {
         let f = Fx::new();
-        let a = add_account(&f.file(), &f.accounts_dir(), "First").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "First", None).unwrap();
         assert_eq!(accounts::load(&f.file()).unwrap(), [a]);
     }
 
@@ -491,7 +519,7 @@ mod tests {
         let dir = f.t.path().join("Support/Claude-work");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("config.json"), "keep me").unwrap();
-        add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
+        add_account(&f.file(), &f.accounts_dir(), "Work", None).unwrap();
         assert_eq!(
             fs::read_to_string(dir.join("config.json")).unwrap(),
             "keep me"
@@ -502,9 +530,9 @@ mod tests {
     fn a_duplicate_name_is_refused_and_nothing_is_written() {
         let f = Fx::new();
         f.seed_default();
-        add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
+        add_account(&f.file(), &f.accounts_dir(), "Work", None).unwrap();
         let before = fs::read(f.file()).unwrap();
-        let e = add_account(&f.file(), &f.accounts_dir(), "WORK").unwrap_err();
+        let e = add_account(&f.file(), &f.accounts_dir(), "WORK", None).unwrap_err();
         assert!(e.contains("already exists"), "{e}");
         assert_eq!(fs::read(f.file()).unwrap(), before);
         assert!(!f.t.path().join("Support/Claude-work-2").exists());
@@ -514,8 +542,8 @@ mod tests {
     fn two_names_with_one_slug_get_distinct_ids_and_folders() {
         let f = Fx::new();
         f.seed_default();
-        let a = add_account(&f.file(), &f.accounts_dir(), "Work!").unwrap();
-        let b = add_account(&f.file(), &f.accounts_dir(), "Work?").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "Work!", None).unwrap();
+        let b = add_account(&f.file(), &f.accounts_dir(), "Work?", None).unwrap();
         assert_eq!((a.id.as_str(), b.id.as_str()), ("work", "work-2"));
         assert_ne!(a.data_dir, b.data_dir);
     }
@@ -524,7 +552,7 @@ mod tests {
     fn remove_drops_the_entry_and_state_but_keeps_the_folder() {
         let f = Fx::new();
         f.seed_default();
-        let a = add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
+        let a = add_account(&f.file(), &f.accounts_dir(), "Work", None).unwrap();
         fs::write(a.data_dir.join("config.json"), "mine").unwrap();
         let paths = paths_in(f.t.path());
         let key = root_key(&a.data_dir);
@@ -553,22 +581,29 @@ mod tests {
     }
 
     #[test]
-    fn the_default_account_cannot_be_removed() {
+    fn the_default_account_can_go_and_come_back_and_the_order_is_kept() {
         let f = Fx::new();
         f.seed_default();
-        let before = fs::read(f.file()).unwrap();
-        let e = remove_account(
-            &f.file(),
-            &f.default_root(),
-            &f.accounts_dir(),
-            "default",
-            &paths_in(f.t.path()),
-            false,
-            &NoProcs,
-        )
-        .unwrap_err();
-        assert!(e.contains("default"), "{e}");
-        assert_eq!(fs::read(f.file()).unwrap(), before);
+        fs::write(f.default_root().join("config.json"), "mine").unwrap();
+        let paths = paths_in(f.t.path());
+        let remove = |id: &str| remove_account(&f.file(), &f.default_root(), &f.accounts_dir(), id, &paths, false, &NoProcs).unwrap();
+        let list = || accounts::load(&f.file()).unwrap().into_iter().map(|a| (a.id, a.color_slot)).collect::<Vec<_>>();
+        let at = |id: &str, slot| (id.to_string(), Some(slot));
+        add_account(&f.file(), &f.accounts_dir(), "Work", None).unwrap();
+        // The list was read before Work was added, and names an account that is gone.
+        reorder(&f.file(), &["gone".into(), "default".into()]).unwrap();
+        assert_eq!(list(), [at("default", 0), at("work", 1)]);
+        reorder(&f.file(), &["work".into(), "default".into()]).unwrap();
+        assert_eq!(list(), [at("work", 1), at("default", 0)], "each keeps its color");
+        remove("default");
+        assert_eq!(list(), [at("work", 1)]);
+        let back = add_account(&f.file(), &f.accounts_dir(), "Personal", Some(&f.default_root())).unwrap();
+        assert_eq!((&back.data_dir, back.color_slot), (&f.default_root(), Some(0)));
+        assert!(add_account(&f.file(), &f.accounts_dir(), "Again", Some(&f.default_root())).is_err());
+        remove("work");
+        remove("personal");
+        assert_eq!(list(), []);
+        assert_eq!(fs::read_to_string(f.default_root().join("config.json")).unwrap(), "mine");
     }
 
     #[test]
@@ -585,7 +620,7 @@ mod tests {
     fn a_running_sync_blocks_the_removal_and_changes_nothing() {
         let f = Fx::new();
         f.seed_default();
-        add_account(&f.file(), &f.accounts_dir(), "Work").unwrap();
+        add_account(&f.file(), &f.accounts_dir(), "Work", None).unwrap();
         let paths = paths_in(f.t.path());
         let _held = acquire(&[&paths.lock_file()], Duration::ZERO)
             .unwrap()

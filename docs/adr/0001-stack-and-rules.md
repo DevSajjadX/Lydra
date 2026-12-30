@@ -50,5 +50,5 @@ Amended 2026-12-19: Lydra also becomes the background hub for the owner's script
 
 - Test sign-in to a second account on Windows. The browser returns through a `claude://` link that names no data folder, so it can reach the default account.
 - Test a real sign-in to a second account on Linux. Only links without sign-in data are tested.
-- Linux: route a second sign-in of an account that signed out. Its id stays in Claude's files, so Lydra sees it as signed in.
+- Test on Linux: a second sign-in of an account that signed out. Lydra now reads the sign-out, so it routes that sign-in too.
 - Test Open on Linux with GNOME, KDE and Wayland.

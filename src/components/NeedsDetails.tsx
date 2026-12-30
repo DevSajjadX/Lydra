@@ -36,7 +36,6 @@ export interface DetailProps {
   dec?: Decision;
   opening: ReadonlySet<string>;
   openErrors: Record<string, string>;
-  otherRunning: (id: string) => boolean;
   onOpen: (id: string) => void;
   /** Goes to the item in its place. */
   onShow: () => void;
@@ -379,7 +378,7 @@ export default function NeedsDetails(p: DetailProps) {
       <Body arming={p.arming} action={<OpenButton a={a} opening={p.opening.has(a.id)} onOpen={p.onOpen} long className="primary" />}
         note={p.openErrors[a.id] && <p className="open-error" role="alert">{p.openErrors[a.id]}</p>}>
         <p>Sign in to {shownName(a)} in Claude.</p>
-        {p.otherRunning(a.id) && <p className="dim">{SIGN_IN_NOTE}</p>}
+        {a.otherRunning && <p className="dim">{SIGN_IN_NOTE}</p>}
         <ShowIn item={item} onShow={onShow} />
       </Body>
     );

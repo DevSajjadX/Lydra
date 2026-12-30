@@ -227,8 +227,6 @@ pub fn open_blocking(app: &AppHandle, id: &str) -> Result<(), String> {
 }
 
 /// Linux: the account opened last gets the browser's sign-in link while it waits for its sign-in.
-// shortcut: an account that was signed in once keeps its id in Claude's files, so a second sign-in still goes to the
-// default account. Lift this when Claude's files show a sign-out.
 fn route_sign_in(app: &AppHandle, account: &Account) {
     end_sign_in_route(app);
     let state = app.state::<AppState>();
@@ -323,14 +321,27 @@ pub async fn open_account(app: AppHandle, id: String) -> Result<(), String> {
 
 /// Creates an account: an `accounts.json` entry and its data folder. The error is the line the form shows.
 #[tauri::command(async)]
-pub fn add_account(app: AppHandle, state: State<AppState>, name: String) -> Result<(), String> {
+pub fn add_account(app: AppHandle, state: State<AppState>, name: String, default_folder: bool) -> Result<(), String> {
     let _one_writer = state
         .accounts_lock
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    crate::claude::manage::add_account(&state.accounts_path, &state.accounts_dir, &name)?;
+    let folder = default_folder.then_some(&*state.default_root);
+    crate::claude::manage::add_account(&state.accounts_path, &state.accounts_dir, &name, folder)?;
     crate::tray::refresh(&app);
     crate::setup::changed(&app);
+    Ok(())
+}
+
+/// Saves the order of the accounts. The tray lists them in the same order.
+#[tauri::command(async)]
+pub fn reorder_accounts(app: AppHandle, state: State<AppState>, ids: Vec<String>) -> Result<(), String> {
+    let _one_writer = state
+        .accounts_lock
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    crate::claude::manage::reorder(&state.accounts_path, &ids)?;
+    crate::tray::refresh(&app);
     Ok(())
 }
 
@@ -430,6 +441,7 @@ pub fn remove_account(app: AppHandle, state: State<AppState>, id: String, trash_
         trash_folder,
         &crate::claude::process::SysinfoSource,
     )?;
+    state.request_sync(); // gives the others their own copy of what they shared with it
     crate::tray::refresh(&app);
     crate::setup::changed(&app);
     Ok(())

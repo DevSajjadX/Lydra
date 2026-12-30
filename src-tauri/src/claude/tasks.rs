@@ -61,14 +61,9 @@ fn parse(item: &serde_json::Value, kind: &str, stale: bool) -> Option<Task> {
 }
 
 /// Every task under one data root: the current account folder and the other account folders.
-/// An account without `lastKnownAccountUuid` has none: "stale" is undefined until it signs in.
+/// An account with no known login has none: "stale" is undefined until it signs in.
 pub fn list(root: &Path) -> Vec<Task> {
-    let Some(current) = std::fs::read(root.join("config.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v.get("lastKnownAccountUuid")?.as_str().map(String::from))
-        .filter(|s| !s.is_empty())
-    else {
+    let Some((current, _)) = super::accounts::login(root) else {
         return vec![];
     };
     let mut out = vec![];

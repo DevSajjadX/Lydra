@@ -1,6 +1,5 @@
 //! Shared app state and the helpers every command and background task goes through.
 use crate::claude::accounts::{self, Account};
-use crate::claude::environments::forget_left;
 use crate::claude::limits;
 use crate::claude::process::SysinfoSource;
 use crate::claude::runctl::{RotatingLog, State};
@@ -160,17 +159,8 @@ impl AppState {
         if !dry {
             self.drop_unused_environment_groups(&accounts);
         }
-        // Without a group of 2 or more accounts every pass is a no-op: launch without syncing.
-        if accounts::sync_groups(&accounts).is_empty() {
-            if !dry {
-                // No pass runs to do this, and an account that joins a group again must join as a new one.
-                if let Err(e) = forget_left(&self.paths, std::iter::empty()) {
-                    self.log(&format!("environments.json: {e}"));
-                }
-            }
-            after();
-            return None;
-        }
+        // A pass runs with no group too: it splits what an account that left or was removed still shares, and forgets the
+        // history of its group.
         let cfg = SyncConfig {
             accounts,
             paths: self.paths.clone(),

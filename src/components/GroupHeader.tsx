@@ -9,6 +9,8 @@ import { useMounted } from "./Views";
 import NoteTip from "./NoteTip";
 
 interface Props {
+  /** The order of the accounts is edited: no options. */
+  ordering?: boolean;
   /** The h2's id: it labels the section. */
   id: string;
   group: GroupInfo;
@@ -25,7 +27,7 @@ interface Props {
 }
 
 /** A sync group's heading row in the account grid, and its options in a popover from ⋯. */
-export default function GroupHeader({ id, group, names, syncEnabled, onEnvironments, onRename, onStray }: Props) {
+export default function GroupHeader({ id, group, names, ordering, syncEnabled, onEnvironments, onRename, onStray }: Props) {
   const mounted = useMounted();
   const { name, members, environments } = group;
   const [open, setOpen] = useState(false);
@@ -85,7 +87,7 @@ export default function GroupHeader({ id, group, names, syncEnabled, onEnvironme
         </h2>
       </div>
       <div role="gridcell">
-        <button ref={btn} type="button" className="icon-btn" data-row tabIndex={-1} data-group-options={name} aria-label={`${name} options`} title="Group options" aria-haspopup="dialog" aria-expanded={open} aria-disabled={busy || undefined}
+        <button ref={btn} type="button" className="icon-btn" style={ordering ? { visibility: "hidden" } : undefined} data-row tabIndex={-1} data-group-options={name} aria-label={`${name} options`} title="Group options" aria-haspopup="dialog" aria-expanded={open} aria-disabled={busy || undefined}
           onClick={() => { if (busy) return; reset(); setOpen(!open); }}>
           <MoreIcon />
         </button>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { ConfirmDialog, DiscardDialog, isDirty, passDirty } from "./components/Discard";
 import * as api from "./api";
-import { AccountList, AccountsMenu, ErrorLine, SyncLine, othersRunning, sectionsOf } from "./components/Accounts";
+import { AccountList, AccountsMenu, ErrorLine, SyncLine, sectionsOf } from "./components/Accounts";
 import AccountDetails, { AccountHead } from "./components/AccountDetails";
 import TwoPane, { Pane, PaneBar } from "./components/TwoPane";
 import NeedsDetails, { headOf, type DecisionKind, type Owned } from "./components/NeedsDetails";
@@ -130,6 +130,13 @@ function focusWhenThere(selector: string) {
 }
 const rowSelector = (id: string) => `[data-row-id="${CSS.escape(id)}"]`;
 
+/** An account that `ids` does not know goes last. */
+const inOrder = (p: StatusPayload, ids: string[] | null): StatusPayload => {
+  if (!ids) return p;
+  const at = (id: string) => (ids.includes(id) ? ids.indexOf(id) : ids.length);
+  return { ...p, accounts: [...p.accounts].sort((x, y) => at(x.id) - at(y.id)) };
+};
+
 export default function App() {
   const [payload, setPayload] = useState<StatusPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +150,9 @@ export default function App() {
   const [restarting, setRestarting] = useState(false);
   const [warning, setWarning] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  /** "Edit order" is on in Accounts. */
+  const [orderOn, setOrderOn] = useState(false);
+  const dragging = useRef(false);
   /** The details show the label and color form. */
   const [editing, setEditing] = useState(false);
   /** The open form's Cancel is off, so Back does nothing either. */
@@ -225,12 +235,14 @@ export default function App() {
   /** Counts clicks and key presses: an action that ends moves the focus only if there was none since it began. */
   const acts = useRef(0);
 
+  /** An order of the accounts that is not saved yet: a status read in the meantime keeps it. */
+  const newOrder = useRef<string[] | null>(null);
   // A result applies unless a newer one already did, so a slow old read never overwrites fresh data.
   // The caller gets its own read either way.
   const refresh = useCallback(async (): Promise<StatusPayload | null> => {
     const mine = ++latest.current;
     try {
-      const p = await api.getStatus();
+      const p = inOrder(await api.getStatus(), newOrder.current);
       if (mine > applied.current) {
         applied.current = mine;
         setPayload(p);
@@ -404,10 +416,10 @@ export default function App() {
   /** The account the finished Add made, and which Add form is on screen. */
   const added = useRef<{ id: string; name: string } | null>(null);
   const addForm = useRef(0);
-  const onAddAccount = async (name: string): Promise<string | null> => {
+  const onAddAccount = async (name: string, defaultFolder: boolean): Promise<string | null> => {
     const form = addForm.current;
     try {
-      await api.addAccount(name);
+      await api.addAccount(name, defaultFolder);
     } catch (e) {
       return String(e);
     }
@@ -488,6 +500,26 @@ export default function App() {
     const idle = acts.current === start && view.current.selected === id;
     setMoved({ focus: idle ? `[data-move-for="${CSS.escape(id)}"]` : undefined, text: group ? `${name} moved to ${group}.` : `${name} no longer syncs.` });
     return null;
+  };
+
+  // The rows move at once. The saves run one after the other, so the last order wins.
+  const orders = useRef(Promise.resolve());
+  const onReorder = (ids: string[]) => {
+    newOrder.current = ids;
+    setPayload((p) => p && inOrder(p, ids));
+    orders.current = orders.current.then(async () => {
+      try {
+        await api.reorderAccounts(ids);
+        untell(about("account order"));
+      } catch (e) {
+        tell(undefined, other("account order", `Could not save the order: ${e}`));
+      }
+      if (newOrder.current !== ids) return; // a newer order waits for its save
+      newOrder.current = null;
+      // A read that started before the save has the old order.
+      applied.current = ++latest.current;
+      await refresh();
+    });
   };
 
   // The section remounts under its new name, so focus follows like after a move.
@@ -635,6 +667,16 @@ export default function App() {
   if (!onNeeds) unfolded.current = false;
   else if (behind && !sunk) unfolded.current = true;
   const account = payload?.accounts.find((a) => a.id === selected);
+  const canOrder = !!payload && !adding && sectionsOf(payload).sections.some((s) => s.rows.length > 1);
+  const ordering = orderOn && onAccounts && canOrder;
+  // Another place, the add form or a list with nothing to order ends it.
+  useEffect(() => { if (orderOn && !ordering) setOrderOn(false); }, [orderOn, ordering]);
+  /** The rows render anew, so the focus goes to the open account's grip, and back to its row. */
+  const editOrder = (on: boolean) => {
+    setOrderOn(on);
+    const grip = account && sectionsOf(payload!).sections.some((s) => s.rows.length > 1 && s.rows.includes(account)) ? `[data-grip="${CSS.escape(account.id)}"]` : "[data-grip]";
+    setMoved({ focus: on ? grip : account && rowSelector(account.id) });
+  };
   const startId = payload?.accounts.find((a) => a.useNext)?.id ?? (payload ? sectionsOf(payload).order[0] : undefined);
   // A layout effect: a click right after the first paint must not be overwritten.
   useLayoutEffect(() => {
@@ -1650,6 +1692,9 @@ export default function App() {
     // A save that runs cannot be cancelled.
     if (cancel?.matches(':disabled, [aria-disabled="true"]')) return;
     if (cancel) pressCancel(cancel);
+    else if (ordering) {
+      if (!dragging.current) editOrder(false); // else it only ends the drag
+    }
     else if (detailsOpen && !backTo) toList();
     else if (backTo) back();
     else if (shownList && list.selected && document.activeElement?.closest(".pane-details, .bar-details")) document.querySelector<HTMLElement>(row(list.selected))?.focus();
@@ -1881,7 +1926,7 @@ export default function App() {
             {warnings}
             {accountNotes}
             {payload ? (
-              <AccountList p={payload} selected={adding ? null : selected} opening={opening} removing={removing} openErrors={openErrors} onSelect={select} onShow={show} onOpen={onOpen}
+              <AccountList p={payload} selected={adding ? null : selected} opening={opening} removing={removing} openErrors={openErrors} onSelect={select} onShow={show} onOpen={onOpen} ordering={ordering} dragging={dragging} onReorder={onReorder}
                 onEnvironments={onEnvironments} onRename={onRenameGroup} onStray={(group, act, text) => tell(undefined, other(`group ${act} ${group}`, text))} />
             ) : (
               <>
@@ -1890,6 +1935,7 @@ export default function App() {
                 <Loading label="Reading accounts" rowHeight={73} />
               </>
             )}
+            {ordering && <div className="order-done"><button type="button" className="btn primary" onClick={() => editOrder(false)}>Done</button></div>}
           </>
         }
         foot={syncLine || <div className="footer" />}
@@ -1899,7 +1945,7 @@ export default function App() {
             {detailsOpen && failLine}
             {layout !== "wide" && head && <div className="pane-head">{head}</div>}
             {adding ? (
-              <AddAccount names={payload?.accounts.map((a) => a.name) ?? []} onAdd={onAddAccount} onDone={closeAdd} onStray={(name, text) => tell(undefined, other(`add account ${name}`, text))} />
+              <AddAccount names={payload?.accounts.map((a) => a.name) ?? []} defaultFree={!!payload && !payload.accounts.some((a) => a.isDefault)} onAdd={onAddAccount} onDone={closeAdd} onStray={(name, text) => tell(undefined, other(`add account ${name}`, text))} />
             ) : (
               payload && account && (
                 <AccountDetails
@@ -1909,7 +1955,6 @@ export default function App() {
                   opening={opening.has(account.id)}
                   openError={openErrors[account.id]}
                   alone={detailsOpen}
-                  otherRunning={othersRunning(payload.accounts, account.id)}
                   removing={removing[account.id]}
                   moving={moving.has(account.id)}
                   onStray={(act, text) => tell(undefined, other(`account ${act} ${account.id}`, text))}
@@ -1976,7 +2021,7 @@ export default function App() {
             item && detailsShown && (
               <NeedsDetails key={`${item.id}/${visit}`} item={item} d={hub} status={payload} fmt={settings?.settings.logTimeFormat ?? "day"}
                 act={actOf(item)} dec={decs[item.id]} arming={armNext.current === item.id} opening={opening} openErrors={openErrors}
-                otherRunning={(id) => !!payload && othersRunning(payload.accounts, id)} onOpen={onOpen}
+                onOpen={onOpen}
                 onShow={() => openItem(item)} onMachines={() => openItem({ ...item, place: "machines", type: "machine" })}
                 onDismissJob={(j) => void decide(item, "dismissJob", async () => dismissJob(item.id, j))}
                 onDismissRun={(r) => void decide(item, "dismissJob", async () => dismissRun(r))}
@@ -2316,7 +2361,7 @@ export default function App() {
             </button>
           )}
           {chanPanes && !detailsOpen && machines.length > 1 && <JobsTools machines={machines} host={filter} onHost={setChanHost} />}
-          {onAccounts && !detailsOpen && <AccountsMenu onRefresh={refreshAll} onRestartAll={mac ? onAskRestart : undefined} restarting={restartingAll} />}
+          {onAccounts && !detailsOpen && <AccountsMenu ordering={ordering} onOrder={canOrder ? () => editOrder(!ordering) : undefined} onRefresh={refreshAll} onRestartAll={mac ? onAskRestart : undefined} restarting={restartingAll} />}
         </PaneBar>
         <div className={`content${panes || reviewFirst ? " flush" : ""}`} id="panel" key={shownAt}>
           {reviewFirst ? reviewView() : panes ? (

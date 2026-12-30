@@ -128,7 +128,7 @@ const rowById = (id: string) => document.querySelector<HTMLElement>(`[data-row-i
 
 describe("App", () => {
   it("tells a sign-in card that another account runs", async () => {
-    mocked(api.getStatus).mockResolvedValue(payload([{ ...WORK, running: true }, { ...HOME, resolved: false }]));
+    mocked(api.getStatus).mockResolvedValue(payload([{ ...WORK, running: true }, { ...HOME, resolved: false, otherRunning: true }]));
     render(<App />);
     const card = await account("Home");
     expect(within(card).getByText(/Quit your other Claude windows/)).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Client" } });
     const before = mocked(api.getStatus).mock.calls.length;
     fireEvent.click(screen.getByText("Add account", { selector: "button" }));
-    await waitFor(() => expect(api.addAccount).toHaveBeenCalledWith("Client"));
+    await waitFor(() => expect(api.addAccount).toHaveBeenCalledWith("Client", false));
     await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull());
     expect(mocked(api.getStatus).mock.calls.length).toBeGreaterThan(before);
   });
@@ -474,7 +474,7 @@ describe("App", () => {
     });
     const props = (type: "approval" | "change", j: object) => ({
       item: { id: `${type}/./j`, type, place: "jobs" as const, host: null, name: "j", text: "j wants to run" , head: "j wants to run" },
-      d: data(j), status: null, fmt: "day" as const, act: null, opening: new Set<string>(), openErrors: {}, otherRunning: () => false,
+      d: data(j), status: null, fmt: "day" as const, act: null, opening: new Set<string>(), openErrors: {},
       onOpen: () => {}, onShow: () => {}, onMachines: () => {}, onDismissJob: () => {}, onDismissRun: () => {}, onDecide: (_: string, f: () => Promise<unknown>) => void f(),
     });
     /** The newer version turns the button off; "Show new version" turns it on for that version. */

@@ -36,11 +36,11 @@ pub fn resolve(root: &Path, resolved: &BTreeSet<String>) -> Resolution {
             root.display()
         ));
     }
-    let acct = std::fs::read(&cfg)
-        .ok()
-        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-        .and_then(|v| v.get("lastKnownAccountUuid")?.as_str().map(String::from))
-        .filter(|s| !s.is_empty());
+    // Not a changed layout: the folder is left alone until the next sign-in.
+    if super::accounts::signed_out(root) {
+        return Resolution::Skipped(format!("skip {}: signed out", root.display()));
+    }
+    let acct = super::accounts::login(root).map(|(uuid, _)| uuid);
     let sessions = root.join("claude-code-sessions");
     let base = acct.as_ref().map(|a| sessions.join(a));
     match base.filter(|b| b.is_dir()) {
