@@ -420,6 +420,7 @@ export default function App() {
     const form = addForm.current;
     try {
       if (kind === "gemini") await api.addAccount(name, false, "gemini");
+      else if (kind === "antigravity") await api.addAccount(name, defaultFolder, "antigravity");
       else await api.addAccount(name, defaultFolder);
     } catch (e) {
       return String(e);
@@ -1792,6 +1793,9 @@ export default function App() {
   const fileError = payload?.error && payload.accounts.length === 0;
 
   const refreshAll = () => {
+    if (payload?.accounts.some((a) => a.kind === "antigravity")) {
+      void api.refreshAntigravityUsage().then(() => refresh(), () => {});
+    }
     void refresh();
     void refreshHub();
   };
@@ -1946,7 +1950,14 @@ export default function App() {
             {detailsOpen && failLine}
             {layout !== "wide" && head && <div className="pane-head">{head}</div>}
             {adding ? (
-              <AddAccount names={payload?.accounts.map((a) => a.name) ?? []} defaultFree={!!payload && !payload.accounts.some((a) => a.isDefault)} onAdd={onAddAccount} onDone={closeAdd} onStray={(name, text) => tell(undefined, other(`add account ${name}`, text))} />
+              <AddAccount
+                names={payload?.accounts.map((a) => a.name) ?? []}
+                defaultFree={!!payload && !payload.accounts.some((a) => (a.kind ?? "claude") === "claude" && a.isDefault)}
+                defaultAntigravityFree={!!payload && !payload.accounts.some((a) => a.kind === "antigravity" && a.isDefault)}
+                onAdd={onAddAccount}
+                onDone={closeAdd}
+                onStray={(name, text) => tell(undefined, other(`add account ${name}`, text))}
+              />
             ) : (
               payload && account && (
                 <AccountDetails
@@ -1967,7 +1978,7 @@ export default function App() {
                   onSaveFrame={onSaveFrame}
                   onRemove={onRemoveAccount}
                   groups={groups}
-                  canMove={account.kind !== "gemini" && ((payload.syncEnabled && payload.accounts.filter((a) => a.kind !== "gemini").length > 1) || account.group != null)}
+                  canMove={(account.kind ?? "claude") === "claude" && ((payload.syncEnabled && payload.accounts.filter((a) => (a.kind ?? "claude") === "claude").length > 1) || account.group != null)}
                   onSetGroup={onSetGroup}
                 />
               )

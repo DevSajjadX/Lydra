@@ -38,7 +38,7 @@ pub fn fields(view: &Value, codex: Option<&[Value]>, chatgpt_in: bool) -> (Vec<V
             return (vec![on], vec!["Retro's other settings can be asked for once it is on.".into()]);
         }
         "needsHub" => return (vec![], vec![problem.unwrap_or("Turn on the background hub in Lydra.").into()]),
-        "needsClaude" => return (vec![], vec!["Install Claude Code, Codex or Gemini CLI: Retro needs one of them.".into()]),
+        "needsClaude" => return (vec![], vec!["Install Claude Code, Codex, Gemini CLI or Antigravity: Retro needs one of them.".into()]),
         _ if config.is_null() => {
             let why = if state == "older" { OLDER } else { problem.unwrap_or("Open Retro in Lydra: its settings cannot be read.") };
             return (vec![], vec![why.into()]);

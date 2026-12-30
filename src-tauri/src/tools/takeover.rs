@@ -316,7 +316,7 @@ pub async fn run<H: Hub>(ctx: &Ctx, hub: &H, claude: Option<&Path>) -> Result<()
         copied = Some(copy_data(ctx, &folder)?);
         // ChatGPT and Gemini only with their commands here, as `older` of the view tells the window before the click.
         let chatgpt = codex_cli::link(ctx).is_some();
-        let gemini = gemini_cli::link(ctx).is_some();
+        let gemini = gemini_cli::link_any(ctx).is_some();
         review::set(ctx, &json!({ "claude": { "on": true }, "chatgpt": { "on": chatgpt }, "gemini": { "on": gemini }, "limits": old_limits(&folder) })).await?;
         let data = review::script(ctx, &["--view"], None, None).await?;
         review::turn_on(ctx, hub, claude, &own, &data, None).await

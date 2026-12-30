@@ -1,4 +1,4 @@
-//! Finds Gemini CLI's `gemini` command and checks non-secret sign-in metadata.
+//! Finds Gemini CLI (`gemini`) and Antigravity CLI (`agy`) commands and checks non-secret sign-in metadata.
 //! Never reads `oauth_creds.json` or any token, and never logs command output.
 use super::{claude_cli, Ctx};
 use serde_json::Value;
@@ -16,9 +16,25 @@ pub fn find(ctx: &Ctx) -> Option<PathBuf> {
     claude_cli::usual(ctx, "gemini", &[".local/bin", ".npm-global/bin", ".volta/bin"])
 }
 
+pub fn find_agy(ctx: &Ctx) -> Option<PathBuf> {
+    claude_cli::usual(ctx, "agy", &[".local/bin"])
+}
+
 /// Finds `gemini` and keeps `<tools>/gemini` on it.
 pub fn link(ctx: &Ctx) -> Option<PathBuf> {
     find(ctx).map(|found| claude_cli::keep(ctx, "gemini", found))
+}
+
+/// Finds `agy` and keeps `<tools>/agy` on it.
+pub fn link_agy(ctx: &Ctx) -> Option<PathBuf> {
+    find_agy(ctx).map(|found| claude_cli::keep(ctx, "agy", found))
+}
+
+/// Links both `gemini` and `agy` when present; returns `gemini` else `agy` so Retro works with either.
+pub fn link_any(ctx: &Ctx) -> Option<PathBuf> {
+    let gemini = link(ctx);
+    let agy = link_agy(ctx);
+    gemini.or(agy)
 }
 
 /// Where Gemini CLI keeps its `.gemini` folder: `$GEMINI_CLI_HOME/.gemini` or `<home>/.gemini`.

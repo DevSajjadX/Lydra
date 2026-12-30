@@ -93,7 +93,10 @@ pub fn account_line(a: &AccountStatus) -> (String, (Dot, u8)) {
         }
     };
     let detail = if !a.resolved {
-        "sign in to Claude".to_string()
+        match a.kind {
+            AccountKind::Antigravity => "sign in to Antigravity".to_string(),
+            _ => "sign in to Claude".to_string(),
+        }
     } else if parts.is_empty() {
         "no data".to_string()
     } else {

@@ -11,6 +11,7 @@ pub enum AccountKind {
     #[default]
     Claude,
     Gemini,
+    Antigravity,
 }
 
 impl AccountKind {
@@ -37,8 +38,14 @@ pub struct Account {
 }
 
 impl Account {
+    pub fn is_claude(&self) -> bool {
+        self.kind == AccountKind::Claude
+    }
     pub fn is_gemini(&self) -> bool {
         self.kind == AccountKind::Gemini
+    }
+    pub fn is_antigravity(&self) -> bool {
+        self.kind == AccountKind::Antigravity
     }
 }
 
@@ -60,7 +67,7 @@ pub fn group_key(s: &str) -> String {
 /// Groups with 2 or more Claude accounts, sorted by key. The name is the first member's spelling.
 pub fn sync_groups(accts: &[Account]) -> Vec<(String, Vec<&Account>)> {
     let mut by: std::collections::BTreeMap<String, (String, Vec<&Account>)> = Default::default();
-    for a in accts.iter().filter(|a| !a.is_gemini()) {
+    for a in accts.iter().filter(|a| a.is_claude()) {
         if let Some(g) = a.group.as_deref().filter(|g| !group_key(g).is_empty()) {
             by.entry(group_key(g))
                 .or_insert_with(|| (g.to_string(), vec![]))
@@ -156,7 +163,7 @@ pub fn save(path: &Path, accts: &[Account]) -> Result<(), AccountsError> {
 
 /// The account's uuid: `lastKnownAccountUuid` of its `config.json` (Claude), or None while unknown or signed out.
 pub fn uuid(a: &Account) -> Option<String> {
-    if a.is_gemini() {
+    if !a.is_claude() {
         return None;
     }
     login(&a.data_dir).map(|(uuid, _)| uuid)
@@ -220,6 +227,36 @@ pub fn gemini_sessions(a: &Account) -> (u32, Option<i64>) {
     (count, newest)
 }
 
+/// Number of saved Antigravity transcripts under `<dataDir>/.gemini/{antigravity,antigravity-cli,antigravity-ide}/brain/*/.system_generated/logs/transcript.jsonl`.
+/// Reads directory metadata only, never opens token or conversation content.
+pub fn antigravity_sessions(a: &Account) -> (u32, Option<i64>) {
+    let gdir = a.data_dir.join(".gemini");
+    let mut count = 0u32;
+    let mut newest: Option<i64> = None;
+    for sub in ["antigravity", "antigravity-cli", "antigravity-ide"] {
+        let Ok(convs) = std::fs::read_dir(gdir.join(sub).join("brain")) else {
+            continue;
+        };
+        for conv in convs.flatten() {
+            let log = conv.path().join(".system_generated").join("logs").join("transcript.jsonl");
+            let Ok(md) = std::fs::metadata(&log) else {
+                continue;
+            };
+            if !md.is_file() {
+                continue;
+            }
+            count += 1;
+            if let Ok(mt) = md.modified() {
+                if let Ok(d) = mt.duration_since(std::time::UNIX_EPOCH) {
+                    let ms = d.as_millis() as i64;
+                    newest = Some(newest.map_or(ms, |cur| cur.max(ms)));
+                }
+            }
+        }
+    }
+    (count, newest)
+}
+
 /// The account's uuid and its workspace. One email can own two workspaces, so the uuid alone is not a whole login.
 /// None when signed out.
 pub fn login(root: &Path) -> Option<(String, Option<String>)> {
@@ -230,6 +267,9 @@ pub fn login(root: &Path) -> Option<(String, Option<String>)> {
 
 /// The first other account of the same kind signed in to the same login.
 pub fn same_login<'a>(all: impl IntoIterator<Item = &'a Account>, a: &Account) -> Option<&'a Account> {
+    if a.is_antigravity() {
+        return None;
+    }
     if a.is_gemini() {
         let own = gemini_email(a)?.to_lowercase();
         return all.into_iter().find(|o| {
@@ -242,7 +282,7 @@ pub fn same_login<'a>(all: impl IntoIterator<Item = &'a Account>, a: &Account) -
     all.into_iter().find(|o| {
         // An unknown workspace counts as the same one (fail closed).
         o.id != a.id
-            && !o.is_gemini()
+            && o.is_claude()
             && login(&o.data_dir).is_some_and(|l| l.0 == own.0 && (l.1 == own.1 || l.1.is_none() || own.1.is_none()))
     })
 }

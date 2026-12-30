@@ -321,4 +321,30 @@ describe("Account row and details", () => {
     );
     expect(screen.queryByText(NOTE)).toBeNull();
   });
+
+  it("shows Antigravity 5h/7d limits, sessions and terminal command", () => {
+    const agy = {
+      ...WORK,
+      id: "agy-main",
+      name: "Antigravity Main",
+      label: "AGY",
+      kind: "antigravity" as const,
+      plan: "Antigravity",
+      source: "antigravity-cli" as const,
+      isDefault: true,
+      canTrashFolder: false,
+      dataDir: "/Users/me",
+      sessionCount: 12,
+      limits: [
+        { kind: "five_hour", label: "5-hour", pct: 1, resetsAt: "2099-01-01T05:00:00Z", leftMs: 3 * 3600_000, mark: 40, fullInMs: null, alert: null, ofWeekly: null },
+        { kind: "seven_day", label: "7-day", pct: 68, resetsAt: "2099-01-05T00:00:00Z", leftMs: 5 * 86400_000, mark: 28, fullInMs: null, alert: "warn" as const, ofWeekly: null },
+      ],
+    };
+    render(<Card a={agy} />);
+    expect(within(row("AGY")).getByText("1%")).toBeInTheDocument();
+    expect(within(row("AGY")).getByText("68%")).toBeInTheDocument();
+    expect(within(details()).getByText("From agy usage · refreshes automatically")).toBeInTheDocument();
+    expect(within(details()).getByText("12 sessions")).toBeInTheDocument();
+    expect(within(details()).getByRole("region", { name: "Antigravity command" })).toHaveTextContent("agy");
+  });
 });

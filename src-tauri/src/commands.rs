@@ -207,7 +207,13 @@ pub fn open_blocking(app: &AppHandle, id: &str) -> Result<(), String> {
         crate::tray::refresh(app);
         return Ok(());
     }
-    let claude_accounts: Vec<Account> = accounts.into_iter().filter(|a| !a.is_gemini()).collect();
+    if let Some(account) = accounts.iter().find(|a| a.id == id && a.is_antigravity()) {
+        let is_default = real_path(&account.data_dir) == real_path(&state.home);
+        crate::system_ops::open_antigravity_terminal(&account.data_dir, is_default)?;
+        crate::tray::refresh(app);
+        return Ok(());
+    }
+    let claude_accounts: Vec<Account> = accounts.into_iter().filter(|a| a.is_claude()).collect();
     let notify = notifier(app);
     let sync_then = |after: &mut dyn FnMut()| {
         state.run_sync_then(Duration::from_secs(10), &notify, after);
@@ -271,7 +277,7 @@ const RESTART_LOCK_WAIT: Duration = Duration::from_secs(120);
 /// "Restart all Claude windows". Blocks up to `QUIT_WAIT_SECS`: call it off the main thread.
 fn restart_all_blocking(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let accounts: Vec<Account> = state.accounts()?.into_iter().filter(|a| !a.is_gemini()).collect();
+    let accounts: Vec<Account> = state.accounts()?.into_iter().filter(|a| a.is_claude()).collect();
     let notify = notifier(app);
     let sync_then = |after: &mut dyn FnMut()| {
         if state
@@ -339,11 +345,32 @@ pub fn add_account(
         .lock()
         .unwrap_or_else(|e| e.into_inner());
     let kind = kind.unwrap_or(AccountKind::Claude);
-    let folder = (kind == AccountKind::Claude && default_folder).then_some(&*state.default_root);
+    let folder = match kind {
+        AccountKind::Claude if default_folder => Some(&*state.default_root),
+        AccountKind::Antigravity if default_folder => Some(&*state.home),
+        _ => None,
+    };
     crate::claude::manage::add_account_kind(&state.accounts_path, &state.accounts_dir, &name, folder, kind)?;
+    if kind == AccountKind::Antigravity {
+        let h = app.clone();
+        std::thread::spawn(move || {
+            let st = h.state::<AppState>();
+            if st.refresh_antigravity(0) {
+                crate::tray::refresh(&h);
+            }
+        });
+    }
     crate::tray::refresh(&app);
     crate::setup::changed(&app);
     Ok(())
+}
+
+/// Probes `agy usage --json` immediately for all Antigravity accounts and refreshes the tray.
+#[tauri::command(async)]
+pub fn refresh_antigravity_usage(app: AppHandle, state: State<AppState>) {
+    if state.refresh_antigravity(0) {
+        crate::tray::refresh(&app);
+    }
 }
 
 /// Saves the order of the accounts. The tray lists them in the same order.
@@ -501,6 +528,8 @@ pub fn save_frame(
         .ok_or_else(|| format!("Unknown account {id:?}."))?;
     let frame_id = if account.is_gemini() {
         format!("gemini-{}", account.id)
+    } else if account.is_antigravity() {
+        format!("antigravity-{}", account.id)
     } else {
         crate::claude::accounts::uuid(&account)
             .ok_or("Sign in to this account in Claude first.")?

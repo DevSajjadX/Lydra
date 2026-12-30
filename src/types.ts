@@ -37,7 +37,7 @@ export interface Task {
   stale: boolean;
 }
 
-export type AccountKind = "claude" | "gemini";
+export type AccountKind = "claude" | "gemini" | "antigravity";
 
 export interface AccountStatus {
   id: string;
@@ -59,7 +59,7 @@ export interface AccountStatus {
   /** When the reading (or latest Gemini session) was taken, ms since the epoch. */
   at: number | null;
   state: "ok" | "no_data" | "unreadable";
-  source: "usage-band" | "history" | "none";
+  source: "usage-band" | "history" | "antigravity-cli" | "none";
   /** On Claude's own folder, the one a start without Lydra uses. */
   isDefault: boolean;
   /** A folder Lydra created: Remove may offer to move it to the Trash. */

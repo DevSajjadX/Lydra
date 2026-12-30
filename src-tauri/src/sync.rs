@@ -189,7 +189,7 @@ fn pass_locked(
     }
     // Every Claude account, not only the grouped ones: one that left a group still has links to split.
     let removed = State::load(&sp).removed;
-    let claude_accounts: Vec<Account> = cfg.accounts.iter().filter(|a| !a.is_gemini()).cloned().collect();
+    let claude_accounts: Vec<Account> = cfg.accounts.iter().filter(|a| a.is_claude()).cloned().collect();
     let roots: Vec<PathBuf> = claude_accounts.iter().map(|a| a.data_dir.clone()).chain(removed.iter().cloned()).collect();
     let mut ctx = Ctx::new(&cfg.paths, cfg.now, log);
     ctx.dry = cfg.dry;

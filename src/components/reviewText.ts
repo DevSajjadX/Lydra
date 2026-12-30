@@ -18,10 +18,10 @@ export const WHO = {
     reads: "Reads your ChatGPT sessions, your Codex AGENTS.md, your agent files and the folders under What it reads. What it reads goes to ChatGPT, on your ChatGPT plan. ChatGPT cannot read the files that your Claude settings block.",
   },
   gemini: {
-    name: "Gemini", plan: "your Gemini plan", command: "gemini",
-    signIn: "Run gemini in Terminal and sign in there.",
-    needs: `Gemini needs the gemini command on ${thisComputer}.`,
-    reads: "Reads your Gemini CLI sessions, your GEMINI.md, your agent files and the folders under What it reads. What it reads goes to Gemini, on your Gemini plan.",
+    name: "Gemini", plan: "your Gemini plan", command: "gemini or agy",
+    signIn: "Run gemini or agy in Terminal and sign in there.",
+    needs: `Gemini needs the gemini or agy command on ${thisComputer}.`,
+    reads: "Reads your Gemini CLI and Antigravity sessions, your GEMINI.md and AGENTS.md, your agent files and the folders under What it reads. What it reads goes to Gemini, on your Gemini plan.",
   },
 } as const;
 

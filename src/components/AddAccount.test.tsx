@@ -89,4 +89,15 @@ describe("AddAccount", () => {
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith("Gemini Work", false, "gemini"));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
+
+  it("can switch to Antigravity and passes defaultAntigravityFree choice", async () => {
+    const onAdd = vi.fn().mockResolvedValue(null);
+    const onDone = vi.fn();
+    render(<AddAccount names={["Work"]} defaultAntigravityFree onAdd={onAdd} onDone={onDone} />);
+    fireEvent.click(screen.getByRole("button", { name: "Antigravity" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "My Agy" } });
+    fireEvent.click(save());
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith("My Agy", true, "antigravity"));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
 });

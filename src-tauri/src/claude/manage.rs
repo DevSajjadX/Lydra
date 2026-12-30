@@ -57,11 +57,12 @@ pub fn data_dir_for(accounts_dir: &Path, id: &str) -> PathBuf {
     data_dir_for_kind(accounts_dir, AccountKind::Claude, id)
 }
 
-/// `<accounts_dir>/Claude-<id>` or `<accounts_dir>/Gemini-<id>`.
+/// `<accounts_dir>/Claude-<id>`, `<accounts_dir>/Gemini-<id>`, or `<accounts_dir>/Antigravity-<id>`.
 pub fn data_dir_for_kind(accounts_dir: &Path, kind: AccountKind, id: &str) -> PathBuf {
     let prefix = match kind {
         AccountKind::Claude => "Claude",
         AccountKind::Gemini => "Gemini",
+        AccountKind::Antigravity => "Antigravity",
     };
     accounts_dir.join(format!("{prefix}-{id}"))
 }
@@ -170,7 +171,7 @@ pub fn set_groups(accounts_path: &Path, moves: &[(String, Option<String>)]) -> R
             .iter()
             .position(|a| a.id == *id)
             .ok_or_else(|| format!("Unknown account {id:?}."))?;
-        if list[at].is_gemini() && group.as_deref().is_some_and(|g| !g.trim().is_empty()) {
+        if !list[at].is_claude() && group.as_deref().is_some_and(|g| !g.trim().is_empty()) {
             return Err("Sync groups are for Claude accounts only.".into());
         }
         let known: Vec<Account> = before.iter().chain(&list).cloned().collect();
@@ -228,7 +229,7 @@ pub fn add_account(
     add_account_kind(accounts_path, accounts_dir, name, folder, AccountKind::Claude)
 }
 
-/// Appends a new Claude or Gemini CLI account and creates its data folder when missing.
+/// Appends a new Claude, Gemini CLI, or Antigravity account and creates its data folder when missing.
 pub fn add_account_kind(
     accounts_path: &Path,
     accounts_dir: &Path,
@@ -240,7 +241,9 @@ pub fn add_account_kind(
     let name = validate_name(name, &list)?;
     let id = unique_id(&slug(&name), &list);
     let data_dir = match kind {
-        AccountKind::Claude => folder.map_or_else(|| data_dir_for(accounts_dir, &id), Path::to_path_buf),
+        AccountKind::Claude | AccountKind::Antigravity => {
+            folder.map_or_else(|| data_dir_for_kind(accounts_dir, kind, &id), Path::to_path_buf)
+        }
         AccountKind::Gemini => data_dir_for_kind(accounts_dir, kind, &id),
     };
     let account = Account {
@@ -257,7 +260,7 @@ pub fn add_account_kind(
     if !account.data_dir.exists() {
         std::fs::create_dir_all(&account.data_dir).map_err(|e| e.to_string())?;
     }
-    if kind == AccountKind::Gemini {
+    if matches!(kind, AccountKind::Gemini | AccountKind::Antigravity) && folder.is_none() {
         let gdir = account.data_dir.join(".gemini");
         if !gdir.exists() {
             std::fs::create_dir_all(&gdir).map_err(|e| e.to_string())?;
@@ -295,7 +298,7 @@ pub fn remove_account(
             return Err("Lydra did not create this folder, so it will not move it to the Trash.".into());
         }
         // Any detection error counts as running (Claude desktop windows only).
-        if !list[at].is_gemini() && !running_roots(procs, std::slice::from_ref(dir), default_root).is_empty() {
+        if list[at].is_claude() && !running_roots(procs, std::slice::from_ref(dir), default_root).is_empty() {
             return Err("Close this account's Claude window first, then remove it.".into());
         }
         if !dir.is_dir() {
@@ -334,6 +337,9 @@ pub fn remove_account(
     // Before the list: a removal that fails here can be tried again, and a listed account in `removed` changes nothing.
     st.save(&paths.state_file()).map_err(|e| e.to_string())?;
     accounts::save(accounts_path, &list).map_err(|e| e.to_string())?;
+    if removed.is_antigravity() {
+        super::antigravity::remove_cache(&paths.state_dir, &removed.id);
+    }
     if trash_folder {
         move_to_trash(&removed.data_dir)
             .map_err(|e| format!("Removed from Lydra. The folder could not be moved to the Trash: {e}"))?;
@@ -376,6 +382,23 @@ mod tests {
             color_slot: None,
             kind: AccountKind::Claude,
         }
+    }
+
+    #[test]
+    fn add_antigravity_account_supports_default_and_isolated_folders() {
+        let f = Fx::new();
+        f.seed_default();
+        let home = f.t.path().join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let def = add_account_kind(&f.file(), &f.accounts_dir(), "Antigravity Main", Some(&home), AccountKind::Antigravity).unwrap();
+        assert_eq!(def.kind, AccountKind::Antigravity);
+        assert_eq!(def.data_dir, home);
+        assert!(!is_lydra_folder(&def, &f.accounts_dir(), &f.default_root()));
+        let iso = add_account_kind(&f.file(), &f.accounts_dir(), "Antigravity Work", None, AccountKind::Antigravity).unwrap();
+        assert_eq!(iso.data_dir, f.t.path().join("Support/Antigravity-antigravity-work"));
+        assert!(iso.data_dir.join(".gemini").is_dir());
+        assert!(is_lydra_folder(&iso, &f.accounts_dir(), &f.default_root()));
+        assert!(set_group(&f.file(), &iso.id, Some("Main")).is_err());
     }
 
     #[test]

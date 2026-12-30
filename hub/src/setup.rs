@@ -35,6 +35,7 @@ pub fn agent_setup(cli: &Path, app: &str) -> String {
              The Claude app and the Claude CLI share this entry. The last app you add wins.\n"
         ),
         "codex" => format!("Codex:\n  codex mcp add lydra -- {c} mcp --app {app}\n"),
+        "antigravity" | "agy" => format!("Antigravity:\n  agy mcp add lydra -- {c} mcp --app {app}\n"),
         "gemini-cli" | "gemini" => format!("Gemini CLI:\n  gemini mcp add --scope user lydra {c} mcp --app {app}\n"),
         // PowerShell and cmd quote differently, and neither passes JSON through unchanged.
         "cursor" if cfg!(windows) => format!(
@@ -66,5 +67,12 @@ mod tests {
         let out = agent_setup(Path::new("/usr/local/bin/lydra"), "gemini-cli");
         assert!(out.contains("gemini mcp add --scope user lydra /usr/local/bin/lydra mcp --app gemini-cli"), "{out}");
         assert!(out.contains("lydra --app gemini-cli"));
+    }
+
+    #[test]
+    fn antigravity_setup_uses_agy_mcp_add() {
+        let out = agent_setup(Path::new("/usr/local/bin/lydra"), "antigravity");
+        assert!(out.contains("agy mcp add lydra -- /usr/local/bin/lydra mcp --app antigravity"), "{out}");
+        assert!(out.contains("lydra --app antigravity"));
     }
 }

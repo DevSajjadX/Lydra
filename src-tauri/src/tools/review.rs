@@ -65,8 +65,8 @@ const PREVIEW_LIMIT: Duration = Duration::from_secs(60);
 const NOT_HERE: &str = "Retro is not on this computer yet. Enable it first.";
 const NO_CLAUDE: &str = "Claude reviews need the claude command on this computer.";
 const NO_CODEX: &str = "ChatGPT reviews need the codex command on this computer.";
-const NO_GEMINI: &str = "Gemini reviews need the gemini command on this computer.";
-const NO_COMMAND: &str = "Retro needs the claude, codex or gemini command on this computer.";
+const NO_GEMINI: &str = "Gemini reviews need the gemini or agy command on this computer.";
+const NO_COMMAND: &str = "Retro needs the claude, codex, gemini or agy command on this computer.";
 const ONE_STAYS: &str = "Keep one review on, or disable Retro.";
 const UPDATES: &str = "Retro updates itself first. Try again in a few minutes.";
 const OLD_HUB: &str = "The background hub is still on an older version. Try again in a minute.";
@@ -289,10 +289,10 @@ fn link_own(ctx: &Ctx) {
     }
 }
 
-/// The three commands, each with its link under `<tools>` brought up to date: the job runs through the links.
+/// The commands, each with its link under `<tools>` brought up to date: the job runs through the links.
 fn commands(ctx: &Ctx) -> (Option<std::path::PathBuf>, Option<std::path::PathBuf>, Option<std::path::PathBuf>) {
     link_own(ctx);
-    (claude_cli::link(ctx), codex_cli::link(ctx), gemini_cli::link(ctx))
+    (claude_cli::link(ctx), codex_cli::link(ctx), gemini_cli::link_any(ctx))
 }
 
 /// Refuses when no command is there. `claude`, when there is one, gets the plugin.
@@ -615,7 +615,7 @@ async fn chatgpt(view: &Value, codex: Option<&Path>) -> (Option<bool>, Option<St
 async fn models(ctx: &Ctx) -> Value {
     let claude = claude_cli::link(ctx);
     let codex = codex_cli::link(ctx);
-    let gemini = gemini_cli::link(ctx);
+    let gemini = gemini_cli::link_any(ctx);
     let claude_side = async {
         match &claude {
             Some(c) => claude_cli::signed_in(c).await,

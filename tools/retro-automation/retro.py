@@ -96,6 +96,10 @@ BRAND = "claude"  # whose sessions, state and calls this code works on; only bra
 ROLLOUT = re.compile(r"rollout-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl(?:\.zst)?$")
 # a Gemini CLI session file under .gemini/tmp/<project>/chats/ (modern .jsonl or legacy .json)
 GEMINI_SESSION = re.compile(r"session-.*-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{8,})\.jsonl?$")
+# an Antigravity session transcript under .gemini/{antigravity,antigravity-cli,antigravity-ide}/brain/<id>/.system_generated/logs/transcript.jsonl
+AGY_TRANSCRIPT = re.compile(
+    r"/\.gemini/(?:antigravity|antigravity-cli|antigravity-ide)/brain/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}|[^/]+)/\.system_generated/logs/transcript\.jsonl$"
+)
 # what Claude Code keeps of its sessions, besides the rules: ChatGPT never reads these
 CLAUDE_TEXT = ("projects", "history.jsonl", "sessions", "todos", "plans", "paste-cache", "file-history", "shell-snapshots",
                "session-env", "debug", "tasks")
@@ -272,6 +276,8 @@ def session_time_ns(path):
         return rollout(path)["time"]
     if GEMINI_SESSION.match(base):
         return gemini_session(path)["time"]
+    if agy_transcript_match(path):
+        return antigravity_session(path)["time"]
     size = os.stat(path).st_size
     window = 1 << 16
     with open(path, "rb") as f:
@@ -508,8 +514,80 @@ def read_gemini_session(path, size, mtime_ns):
     return out
 
 
+def agy_transcript_match(path):
+    return AGY_TRANSCRIPT.search(path.replace(os.sep, "/"))
+
+
+def agy_clean_user_text(raw):
+    """Strip Antigravity / T3 Code wrapper tags so Retro reads only the human's actual prompt."""
+    text = raw.strip()
+    if not text:
+        return ""
+    m = re.search(r"<USER_REQUEST>(.*?)</USER_REQUEST>", text, re.S)
+    if m:
+        text = m.group(1)
+    for tag in ("t3_code_instructions", "ADDITIONAL_METADATA", "USER_SETTINGS_CHANGE", "runtime_info"):
+        text = re.sub(rf"<{tag}>.*?</{tag}>", "", text, flags=re.S)
+    text = re.sub(r"</?user_request>", "", text)
+    handoff = re.search(r"\nUser message:\s*\n(.*)$", text, re.S)
+    if handoff and "Context handoff" in text[:handoff.start()]:
+        text = handoff.group(1)
+    return text.strip()
+
+
+def antigravity_session(path):
+    """What `parse` gives for an Antigravity `transcript.jsonl`, plus `time` and `kind`."""
+    st = os.stat(path)
+    return read_antigravity_session(path, st.st_size, st.st_mtime_ns)
+
+
+@functools.lru_cache(maxsize=None)
+def read_antigravity_session(path, size, mtime_ns):
+    """Reads Antigravity `brain/<id>/.system_generated/logs/transcript.jsonl`."""
+    out = {"cwd": "", "date": "", "turns": [], "dates": [], "users": 0, "kind": "antigravity"}
+    agent, last_ts = "", None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(rec, dict):
+                continue
+            ts = rec.get("created_at") or rec.get("timestamp")
+            if isinstance(ts, str) and ts:
+                last_ts = ts
+                out["date"] = out["date"] or ts[:10]
+            when = str(ts or out["date"] or "")[:10]
+            rtype = rec.get("type")
+            source = rec.get("source")
+            content = rec.get("content")
+            if not out["cwd"] and isinstance(content, str):
+                ws = re.search(r"(?:Command Working Directory:\s*|Active Workspaces:\s*\n-\s*)(/[^\n<]+)", content)
+                if ws:
+                    out["cwd"] = ws.group(1).strip()
+            if rtype == "PLANNER_RESPONSE" and source == "MODEL":
+                if isinstance(content, str) and content.strip():
+                    agent = content.strip()
+            elif rtype == "USER_INPUT" and source == "USER_EXPLICIT":
+                if isinstance(content, str):
+                    said = agy_clean_user_text(content)
+                    if said:
+                        add_turn(out, agent, said, when)
+                        agent = ""
+    out["time"] = iso_ns(last_ts) if last_ts else mtime_ns
+    if out["time"] is None:
+        out["time"] = mtime_ns
+    return out
+
+
 def gemini_wanted(path):
-    """True for an interactive Gemini CLI session. Skips subagents and headless automation runs."""
+    """True for an interactive Gemini CLI or Antigravity session. Skips subagents and headless automation runs."""
+    if agy_transcript_match(path):
+        return True
     info = gemini_session(path)
     return info.get("kind") not in ("subagent", "headless")
 
@@ -561,6 +639,10 @@ def transcripts():
             for p in sorted(glob.glob(f"{base}/tmp/*/chats/session-*")):
                 if GEMINI_SESSION.match(os.path.basename(p)):
                     files.setdefault(sid(p), []).append(os.path.realpath(p))
+            for sub in ("antigravity", "antigravity-cli", "antigravity-ide"):
+                for p in sorted(glob.glob(f"{base}/{sub}/brain/*/.system_generated/logs/transcript.jsonl")):
+                    if agy_transcript_match(p):
+                        files.setdefault(sid(p), []).append(os.path.realpath(p))
         return {i: max(ps, key=lambda p: (os.path.getmtime(p), p.endswith(".jsonl"))) for i, ps in files.items()}
     for p in {os.path.realpath(q) for q in glob.glob(f"{os.environ['HOME']}/.claude/projects/*/*.jsonl")}:
         files.setdefault(sid(p), []).append(p)
@@ -669,10 +751,10 @@ def not_offered(model):
 def plain(msg):
     """The sentence a person reads for a failure. The full text is in the log only."""
     cli = msg.split(" ", 1)[0]
-    if cli not in ("claude", "codex", "gemini"):
+    if cli not in ("claude", "codex", "gemini", "agy"):
         return tilde(msg)[:300]
-    who = NAMES["chatgpt" if cli == "codex" else "gemini" if cli == "gemini" else "claude"]
-    if msg.startswith(("codex no command", "claude failed: FileNotFoundError", "gemini failed: FileNotFoundError")):
+    who = NAMES["chatgpt" if cli == "codex" else "gemini" if cli in ("gemini", "agy") else "claude"]
+    if msg.startswith(("codex no command", "claude failed: FileNotFoundError", "gemini failed: FileNotFoundError", "agy failed: FileNotFoundError")):
         return f"The {cli} command was not found on this computer."
     if msg.startswith("codex no skill folder"):
         return "ChatGPT cannot find the Retro skill on this computer."
@@ -689,7 +771,7 @@ def plain(msg):
     if msg.startswith((f"{cli} exit", f"{cli} failed", "codex signed out", "gemini signed out")):
         if "TimeoutExpired" in msg:
             return f"{who} took too long."
-        if re.search(r"not logged in|signed out|/login|codex login|please authenticate|oauth|credentials", msg, re.I):
+        if re.search(r"not logged in|signed out|/login|codex login|agy login|please sign in|authentication required|please authenticate|oauth|credentials", msg, re.I):
             return f"The {cli} command on this computer is signed out."
         unknown = re.search(r"'([^']+)' model is not supported", msg)
         if cli == "codex" and unknown:
@@ -761,6 +843,8 @@ def parse(path):
         return rollout(path)
     if GEMINI_SESSION.match(base):
         return gemini_session(path)
+    if agy_transcript_match(path):
+        return antigravity_session(path)
     out = {"cwd": "", "date": "", "turns": [], "dates": [], "users": 0}
     agent, cur = "", ""
     with open(path, encoding="utf-8", errors="replace") as f:
@@ -804,6 +888,9 @@ def add_turn(out, agent, text, date):
 
 
 def sid(path):
+    am = agy_transcript_match(path)
+    if am:
+        return am.group(1)
     name = os.path.basename(path)
     m = ROLLOUT.match(name) or GEMINI_SESSION.match(name)
     return m.group(1) if m else os.path.splitext(name)[0]
@@ -1547,7 +1634,7 @@ def codex_rules(cfg):
 
 
 def gemini_rules(cfg):
-    return rule_file_list({**cfg, "rule_files": [f"{gemini_dir()}/GEMINI.md", *cfg["rule_files"]]})
+    return rule_file_list({**cfg, "rule_files": [f"{gemini_dir()}/GEMINI.md", f"{gemini_dir()}/AGENTS.md", *cfg["rule_files"]]})
 
 
 def claude_covers(cfg):
@@ -2423,10 +2510,10 @@ def run_reviewer(prompt, reads=(), projects=(), denies=()):
         net_ok = True
     env = {**os.environ, "RETRO_AUTOMATION_RUN": "1"}
 
-    def run(argv, name):
+    def run(argv, name, stdin_text=prompt):
         TALLY["calls"] += 1  # counted at the start, so a run stopped during the call records it
         try:
-            r = subprocess.run(argv, input=prompt, capture_output=True, text=True,
+            r = subprocess.run(argv, input=stdin_text, capture_output=True, text=True,
                                timeout=TIMEOUT_S, cwd=os.environ["HOME"], env=env)
         except (OSError, subprocess.SubprocessError) as e:
             if isinstance(e, FileNotFoundError):  # it never started
@@ -2444,9 +2531,20 @@ def run_reviewer(prompt, reads=(), projects=(), denies=()):
                     "--tools", "Read,Grep,Glob,Agent,Skill", "--allowedTools", "Read", "Grep", "Glob", "Agent", "Skill",
                     "--disallowedTools", "Edit", "Write", "NotebookEdit", "Bash", "WebFetch", "WebSearch", *claude_blind(), *(f"Read(/{p})" for p in denies)], "claude")
     if by == "gemini":
-        exe = os.environ.get("RETRO_GEMINI") or "gemini"
+        gem_env = os.environ.get("RETRO_GEMINI")
+        agy_env = os.environ.get("RETRO_AGY")
+        gem_exe = gem_env if (gem_env and os.access(gem_env, os.X_OK)) else shutil.which("gemini")
+        agy_exe = agy_env if (agy_env and os.access(agy_env, os.X_OK)) else shutil.which("agy")
         TALLY["model"] = model
-        return run([exe, "-p", "", "-m", model, "--approval-mode", "plan", "--output-format", "text"], "gemini")
+        if gem_exe:
+            return run([gem_exe, "-p", "", "-m", model, "--approval-mode", "plan", "--output-format", "text"], "gemini")
+        if agy_exe:
+            argv = [agy_exe, "--mode", "plan", "--output-format", "text", "--no-server", "--disable-slash-commands", "--effort", effort]
+            if model and model not in ("auto", "pro", "flash", "flash-lite"):
+                argv += ["--model", model]
+            argv.append(f"--print={prompt}")
+            return run(argv, "agy", stdin_text=None)
+        return run([gem_env or "gemini", "-p", "", "-m", model, "--approval-mode", "plan", "--output-format", "text"], "gemini")
     exe = os.environ.get("RETRO_CODEX") or "codex"
     try:
         claude_denies()
@@ -4036,7 +4134,7 @@ def self_test():
 
     sys.stderr = open(os.devnull, "w")
     saved_home = os.environ.get("HOME")
-    for name in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "RETRO_GEMINI_HOMES"):  # the cases build these under their own HOME
+    for name in ("CODEX_HOME", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "RETRO_GEMINI_HOMES", "RETRO_AGY"):  # the cases build these under their own HOME
         os.environ.pop(name, None)
 
     def set_home(h):
@@ -4759,6 +4857,35 @@ def self_test():
            and g_view["gemini"]["proposals"][0]["by"] == "gemini"
            and len(g_view["claude"]["proposals"]) == 0,
            f"gemini brand reads .jsonl and .json sessions, skips subagents, and isolates state ({g_rc}, {len(g_view['gemini']['proposals'])})")
+
+        hs = fresh()
+        agy_bin = f"{sdir}/agy"
+        agy_args = f"{sdir}/agy-args"
+        open(agy_args, "w").close()
+        open(f"{sdir}/agy-answer", "w").write(nbox("AGY-PROPOSAL") + "Observation: 11111111 | AGY-OBSERVED\n")
+        open(agy_bin, "w").write(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{agy_args}'\ncat '{sdir}/agy-answer'\n")
+        os.chmod(agy_bin, 0o755)
+        os.environ.update(RETRO_GEMINI=f"{sdir}/missing-gemini", RETRO_AGY=agy_bin, RETRO_SKILL_DIR=sdir)
+        agy_log = f"{hs}/.gemini/antigravity-cli/brain/11111111-1111-1111-1111-111111111111/.system_generated/logs/transcript.jsonl"
+        os.makedirs(os.path.dirname(agy_log), exist_ok=True)
+        when_agy = (real - day(days=1)).isoformat() + "T10:00:00Z"
+        agy_recs = []
+        for i in range(3):
+            agy_recs += [
+                {"type": "PLANNER_RESPONSE", "source": "MODEL", "created_at": when_agy, "content": f"agy reply {i}"},
+                {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": when_agy,
+                 "content": f"<USER_REQUEST><t3_code_instructions>ignore me</t3_code_instructions>AGY-SAID {i}</USER_REQUEST>"},
+            ]
+        open(agy_log, "w").write("".join(json.dumps(r) + "\n" for r in agy_recs))
+        os.utime(agy_log, (time.time() - 5 * 3600,) * 2)
+        globals()["CONFIG"] = {**real_config, "claude": {"on": False}, "chatgpt": {"on": False}, "gemini": {"on": True, "model": "pro", "effort": "medium"}}
+        a_rc = run_daily(note)
+        a_called = open(agy_args).read()
+        a_view = run(view)
+        ok(a_rc == 0 and "--mode\nplan" in a_called and "AGY-SAID 0" in a_called and "ignore me" not in a_called
+           and len(a_view["gemini"]["proposals"]) == 1,
+           f"antigravity transcript.jsonl + agy fallback works ({a_rc}, {len(a_view['gemini']['proposals'])})")
+        os.environ.pop("RETRO_AGY", None)
         globals()["CONFIG"] = real_config
 
         hs = fresh()

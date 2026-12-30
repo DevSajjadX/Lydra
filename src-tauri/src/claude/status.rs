@@ -1,6 +1,7 @@
 //! What the window and the tray show for each account: frame, plan, limits, new-session count.
 //! Local files only (no tokens, no network). Reading never writes: a missing frame is drawn from defaults.
 use super::accounts::{self, Account, AccountKind};
+use super::antigravity::{self, CacheState};
 use super::frames::{self, Side, PALETTE};
 use super::limits::{self, LimitRow, Split, State as LimitState};
 use super::pending::pending_for;
@@ -19,6 +20,7 @@ use std::path::{Path, PathBuf};
 pub enum Source {
     UsageBand,
     History,
+    AntigravityCli,
     None,
 }
 
@@ -74,6 +76,10 @@ pub struct StatusInput<'a> {
     pub accounts: &'a [Account],
     /// `$CLAUDE_CONFIG_DIR` or `~/.claude`: where Lydra Band keeps `limits/` and `frames/`.
     pub config_dir: &'a Path,
+    /// Lydra app data directory (`antigravity-usage/` cache lives here).
+    pub state_dir: &'a Path,
+    /// User's home folder, used to tell whether an Antigravity account uses the default `agy` profile.
+    pub home: &'a Path,
     pub default_root: &'a Path,
     /// See `manage::accounts_dir`.
     pub accounts_dir: &'a Path,
@@ -86,7 +92,7 @@ pub fn build(inp: &StatusInput, procs: &dyn ProcessSource) -> Vec<AccountStatus>
     let roots: Vec<_> = inp
         .accounts
         .iter()
-        .filter(|a| !a.is_gemini())
+        .filter(|a| a.is_claude())
         .map(|a| a.data_dir.clone())
         .chain([inp.default_root.to_path_buf()])
         .chain(inp.state.removed.iter().cloned())
@@ -101,7 +107,7 @@ pub fn build(inp: &StatusInput, procs: &dyn ProcessSource) -> Vec<AccountStatus>
         .enumerate()
         .map(|(i, a)| {
             let mut s = one(inp, &running, i, a);
-            if !a.is_gemini() {
+            if a.is_claude() {
                 let own = real_path(&a.data_dir);
                 s.running = detect_failed || running.contains_key(&own);
                 s.other_running = detect_failed || running.keys().any(|r| *r != own);
@@ -110,6 +116,9 @@ pub fn build(inp: &StatusInput, procs: &dyn ProcessSource) -> Vec<AccountStatus>
         })
         .collect();
     if let Some(i) = super::next::pick(&out) {
+        out[i].use_next = true;
+    }
+    if let Some(i) = super::next::pick_kind(&out, AccountKind::Antigravity) {
         out[i].use_next = true;
     }
     out
@@ -161,6 +170,65 @@ fn one(
     i: usize,
     a: &Account,
 ) -> AccountStatus {
+    if a.is_antigravity() {
+        let frame_key = format!("antigravity-{}", a.id);
+        let frame = frames::read(&frames::frame_path(inp.config_dir, &frame_key))
+            .unwrap_or_else(|| default_frame(a, i));
+        let (session_count, newest) = accounts::antigravity_sessions(a);
+        let is_default = real_path(&a.data_dir) == real_path(inp.home);
+        let cached = antigravity::read_cached(inp.state_dir, &a.id, inp.now_ms);
+        let mut s = AccountStatus {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            kind: AccountKind::Antigravity,
+            group: None,
+            label: frame.label,
+            color: frame.color,
+            solid: frame.solid,
+            side: frame.side,
+            resolved: !matches!(cached.as_ref().map(|c| &c.state), Some(CacheState::SignedOut)),
+            same_login: None,
+            plan: Some("Antigravity".into()),
+            new_count: 0,
+            at: newest,
+            state: "no_data".into(),
+            source: Source::None,
+            is_default,
+            can_trash_folder: !is_default
+                && super::manage::is_lydra_folder(a, inp.accounts_dir, inp.default_root),
+            limits: vec![],
+            split: None,
+            use_next: false,
+            running: false,
+            other_running: false,
+            tasks: vec![],
+            data_dir: Some(a.data_dir.display().to_string()),
+            email: None,
+            session_count: Some(session_count),
+        };
+        if let Some(c) = cached {
+            match c.state {
+                CacheState::Ok => {
+                    if let Some(l) = c.limits {
+                        s.resolved = true;
+                        s.state = "ok".into();
+                        s.source = Source::AntigravityCli;
+                        s.at = l.at.or(Some(c.at));
+                        s.plan = l.plan.or(Some("Antigravity".into()));
+                        s.limits = l.limits;
+                        s.split = l.split;
+                    }
+                }
+                CacheState::SignedOut => {
+                    s.resolved = false;
+                }
+                CacheState::Unsupported | CacheState::NoCli | CacheState::Error => {
+                    s.at = Some(c.at);
+                }
+            }
+        }
+        return s;
+    }
     if a.is_gemini() {
         let email = accounts::gemini_email(a);
         let same_login = accounts::same_login(inp.accounts, a).map(|o| o.name.clone());
@@ -328,10 +396,14 @@ mod tests {
         fn run(&self, st: &State, procs: &Fake) -> Vec<AccountStatus> {
             let cfg = self.cfg();
             let default = self.t.path().join("default-root");
+            let state_dir = self.t.path().join("state");
+            let home = self.t.path().join("home");
             build(
                 &StatusInput {
                     accounts: &self.accts,
                     config_dir: &cfg,
+                    state_dir: &state_dir,
+                    home: &home,
                     default_root: &default,
                     accounts_dir: self.t.path(),
                     now_ms: NOW,
@@ -439,6 +511,8 @@ mod tests {
             &StatusInput {
                 accounts: &f.accts,
                 config_dir: &cfg,
+                state_dir: &f.t.path().join("state"),
+                home: &f.t.path().join("home"),
                 default_root: &default,
                 accounts_dir: f.t.path(),
                 now_ms: NOW,
@@ -587,6 +661,8 @@ mod tests {
             &StatusInput {
                 accounts: &f.accts,
                 config_dir: &cfg,
+                state_dir: &f.t.path().join("state"),
+                home: &f.t.path().join("home"),
                 default_root: &default,
                 accounts_dir: f.t.path(),
                 now_ms: NOW,
@@ -638,6 +714,8 @@ mod tests {
             &StatusInput {
                 accounts: &f.accts,
                 config_dir: &cfg,
+                state_dir: &f.t.path().join("state"),
+                home: &f.t.path().join("home"),
                 default_root: &default,
                 accounts_dir: f.t.path(),
                 now_ms: NOW,
@@ -646,5 +724,53 @@ mod tests {
             &Bad,
         );
         assert_eq!(all[0].new_count, 0);
+    }
+
+    #[test]
+    fn antigravity_accounts_read_cached_limits_sessions_and_use_next() {
+        let t = tmp();
+        let state_dir = t.path().join("state");
+        let home = t.path().join("home");
+        let work = t.path().join("Antigravity-work");
+        fs::create_dir_all(home.join(".gemini/antigravity-cli/brain/11111111-1111-1111-1111-111111111111/.system_generated/logs")).unwrap();
+        fs::write(home.join(".gemini/antigravity-cli/brain/11111111-1111-1111-1111-111111111111/.system_generated/logs/transcript.jsonl"), "{}\n").unwrap();
+        fs::create_dir_all(&work).unwrap();
+        let accts = vec![
+            Account { id: "agy-main".into(), name: "Agy Main".into(), data_dir: home.clone(), group: None, color_slot: None, kind: AccountKind::Antigravity },
+            Account { id: "agy-work".into(), name: "Agy Work".into(), data_dir: work, group: None, color_slot: None, kind: AccountKind::Antigravity },
+        ];
+        antigravity::save_cache(&state_dir, "agy-main", &antigravity::UsageCache {
+            at: NOW - 1000,
+            state: "ok".into(),
+            limits_doc: Some(json!({"at": NOW - 1000, "plan": "Antigravity", "limits": [
+                {"kind": "five_hour", "percentUsed": 1, "resetsAt": "2099-01-01T05:00:00Z"},
+                {"kind": "seven_day", "percentUsed": 68, "resetsAt": "2099-01-05T00:00:00Z"}
+            ]})),
+        }).unwrap();
+        antigravity::save_cache(&state_dir, "agy-work", &antigravity::UsageCache {
+            at: NOW - 1000,
+            state: "ok".into(),
+            limits_doc: Some(json!({"at": NOW - 1000, "plan": "Antigravity", "limits": [
+                {"kind": "five_hour", "percentUsed": 10, "resetsAt": "2099-01-01T05:00:00Z"},
+                {"kind": "seven_day", "percentUsed": 20, "resetsAt": "2099-01-05T00:00:00Z"}
+            ]})),
+        }).unwrap();
+        let all = build(
+            &StatusInput {
+                accounts: &accts,
+                config_dir: &t.path().join("cfg"),
+                state_dir: &state_dir,
+                home: &home,
+                default_root: &t.path().join("default"),
+                accounts_dir: t.path(),
+                now_ms: NOW,
+                state: &State::default(),
+            },
+            &Fake(vec![]),
+        );
+        assert_eq!((all[0].kind, all[0].is_default, all[0].can_trash_folder, all[0].session_count), (AccountKind::Antigravity, true, false, Some(1)));
+        assert_eq!((all[0].state.as_str(), all[0].source, all[0].use_next), ("ok", Source::AntigravityCli, false));
+        assert_eq!((all[1].is_default, all[1].use_next), (false, true));
+        assert_eq!(all[0].limits.iter().map(|l| l.pct).collect::<Vec<_>>(), [1, 68]);
     }
 }
