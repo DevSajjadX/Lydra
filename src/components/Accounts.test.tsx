@@ -298,4 +298,27 @@ describe("Account row and details", () => {
     fireEvent.click(screen.getByRole("button", { name: "Move" }));
     await waitFor(() => expect(onSetGroup).toHaveBeenCalledWith("work", "Team"));
   });
+
+  it("shows Gemini CLI details, email, sessions and terminal command without Claude limits", () => {
+    const gemini = {
+      ...HOME,
+      id: "gem-work",
+      name: "Gemini Work",
+      kind: "gemini" as const,
+      plan: "Gemini CLI",
+      resolved: true,
+      email: "dev@example.com",
+      dataDir: "/Users/me/Library/Application Support/Gemini-gem-work",
+      sessionCount: 4,
+      otherRunning: true,
+    };
+    render(<Card a={gemini} />);
+    expect(within(row("Gemini Work")).getByText("dev@example.com")).toBeInTheDocument();
+    expect(within(details()).getByText("Gemini CLI")).toBeInTheDocument();
+    expect(within(details()).getByText("4 sessions")).toBeInTheDocument();
+    expect(within(details()).getByRole("region", { name: "Gemini CLI command" })).toHaveTextContent(
+      "GEMINI_CLI_HOME='/Users/me/Library/Application Support/Gemini-gem-work' gemini",
+    );
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
 });

@@ -238,6 +238,7 @@ mod tests {
             group: None,
             id: "a".into(),
             name: "A".into(),
+            kind: crate::claude::accounts::AccountKind::Claude,
             label: "A".into(),
             color: "#2563eb".into(),
             solid: "#1e4fbc".into(),
@@ -257,6 +258,9 @@ mod tests {
             other_running: false,
             tasks: vec![],
             same_login: None,
+            data_dir: None,
+            email: None,
+            session_count: None,
         }
     }
 

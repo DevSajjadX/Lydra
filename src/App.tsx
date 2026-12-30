@@ -41,7 +41,7 @@ import { useReview } from "./useReview";
 import { troubles } from "./components/reviewText";
 import Review, { hasPanes, reviewHead, type ReviewTab } from "./components/Review";
 import { checkForUpdate, downloadUpdate, installBeforeQuit, installUpdate, nextUpdatePhase, restartToUpdate, type UpdatePhase } from "./update";
-import type { Machine, SettingsPatch, SettingsView, StatusPayload } from "./types";
+import type { AccountKind, Machine, SettingsPatch, SettingsView, StatusPayload } from "./types";
 import { useZoom } from "./zoom";
 
 const REFRESH_MS = 30_000;
@@ -416,10 +416,11 @@ export default function App() {
   /** The account the finished Add made, and which Add form is on screen. */
   const added = useRef<{ id: string; name: string } | null>(null);
   const addForm = useRef(0);
-  const onAddAccount = async (name: string, defaultFolder: boolean): Promise<string | null> => {
+  const onAddAccount = async (name: string, defaultFolder: boolean, kind?: AccountKind): Promise<string | null> => {
     const form = addForm.current;
     try {
-      await api.addAccount(name, defaultFolder);
+      if (kind === "gemini") await api.addAccount(name, false, "gemini");
+      else await api.addAccount(name, defaultFolder);
     } catch (e) {
       return String(e);
     }
@@ -1966,7 +1967,7 @@ export default function App() {
                   onSaveFrame={onSaveFrame}
                   onRemove={onRemoveAccount}
                   groups={groups}
-                  canMove={(payload.syncEnabled && payload.accounts.length > 1) || account.group != null}
+                  canMove={account.kind !== "gemini" && ((payload.syncEnabled && payload.accounts.filter((a) => a.kind !== "gemini").length > 1) || account.group != null)}
                   onSetGroup={onSetGroup}
                 />
               )

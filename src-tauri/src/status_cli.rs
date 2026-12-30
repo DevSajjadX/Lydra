@@ -190,6 +190,7 @@ mod tests {
             group: None,
             id: label.into(),
             name: format!("{label} name"),
+            kind: accounts::AccountKind::Claude,
             label: label.into(),
             color: "#2563eb".into(),
             solid: "#1e4fbc".into(),
@@ -209,6 +210,9 @@ mod tests {
             other_running: false,
             tasks: vec![],
             same_login: None,
+            data_dir: None,
+            email: None,
+            session_count: None,
         }
     }
 
@@ -342,6 +346,7 @@ mod tests {
                 data_dir: root,
                 group: None,
                 color_slot: None,
+                kind: accounts::AccountKind::Claude,
             });
         }
         let d = Dirs {

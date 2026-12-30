@@ -1,5 +1,6 @@
 //! The tray menu as data, so tests can check it without a window. `tray.rs` turns it into native items.
 //! Order: Needs You, accounts, Open and Settings, the last sync line with its actions, Quit.
+use crate::claude::accounts::AccountKind;
 use crate::claude::limits::{worst_alert, Alert};
 use crate::claude::status::AccountStatus;
 use crate::scheduler::LastSync;
@@ -64,6 +65,15 @@ pub enum Entry {
 }
 
 pub fn account_line(a: &AccountStatus) -> (String, (Dot, u8)) {
+    if a.kind == AccountKind::Gemini {
+        let name = a.shown_name();
+        let detail = if !a.resolved {
+            "sign in to Gemini"
+        } else {
+            a.email.as_deref().unwrap_or("Gemini CLI")
+        };
+        return (format!("{name} · {detail}"), (Dot::Unknown, 0));
+    }
     let row = |kind: &str| a.limits.iter().find(|l| l.kind == kind);
     let mut parts: Vec<String> = [("five_hour", "5h"), ("seven_day", "7d")]
         .iter()
@@ -168,10 +178,11 @@ pub fn model(
     }
     // Restart quits Claude windows, which only macOS can do yet (see `system_ops.rs`).
     if cfg!(target_os = "macos") {
+        let has_claude = accounts.iter().any(|a| a.kind == AccountKind::Claude);
         m.push(item(
             ID_RESTART_ALL,
             "Restart All Claude Windows…".into(),
-            !accounts.is_empty(),
+            has_claude,
             None,
         ));
     }
@@ -206,6 +217,7 @@ mod tests {
             group: None,
             id: id.into(),
             name: id.to_uppercase(),
+            kind: AccountKind::Claude,
             label: id.into(),
             color: "#2563eb".into(),
             solid: "#1e4fbc".into(),
@@ -225,6 +237,9 @@ mod tests {
             other_running: false,
             tasks: vec![],
             same_login: None,
+            data_dir: None,
+            email: None,
+            session_count: None,
         }
     }
 

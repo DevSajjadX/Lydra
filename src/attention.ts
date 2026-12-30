@@ -28,7 +28,7 @@ const ORDER: AttentionKind[] = ["unresolved", "shared", "out", "nearly"];
 
 export function attentionFor(a: AccountStatus): AttentionItem[] {
   const item = (kind: AttentionKind, text: string): AttentionItem => ({ kind, text });
-  if (!a.resolved) return [item("unresolved", "Sign in to this account in Claude")];
+  if (!a.resolved) return [item("unresolved", a.kind === "gemini" ? "Sign in to this account in Gemini CLI" : "Sign in to this account in Claude")];
   const out = a.sameLogin ? [item("shared", `Same login as ${a.sameLogin}`)] : [];
   if (a.state !== "ok") return out;
   for (const r of a.limits) {

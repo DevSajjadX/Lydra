@@ -1,6 +1,6 @@
 //! What the window and the tray show for each account: frame, plan, limits, new-session count.
 //! Local files only (no tokens, no network). Reading never writes: a missing frame is drawn from defaults.
-use super::accounts::{self, Account};
+use super::accounts::{self, Account, AccountKind};
 use super::frames::{self, Side, PALETTE};
 use super::limits::{self, LimitRow, Split, State as LimitState};
 use super::pending::pending_for;
@@ -27,19 +27,20 @@ pub enum Source {
 pub struct AccountStatus {
     pub id: String,
     pub name: String,
+    pub kind: AccountKind,
     pub group: Option<String>,
     pub label: String,
     pub color: String,
     /// The label strip's shade.
     pub solid: String,
     pub side: Side,
-    /// False while `accounts::uuid` knows no login: never signed in, or signed out.
+    /// False while `accounts::uuid` knows no login (Claude) or Gemini has no active Google account.
     pub resolved: bool,
-    /// The name of another account with the same Claude login: one of the two is in the wrong window.
+    /// The name of another account with the same login: one of the two is in the wrong window/profile.
     pub same_login: Option<String>,
     pub plan: Option<String>,
     pub new_count: u32,
-    /// When the reading was taken (ms since the epoch).
+    /// When the reading (or latest Gemini session) was taken (ms since the epoch).
     pub at: Option<i64>,
     /// "ok", "no_data" or "unreadable".
     pub state: String,
@@ -58,6 +59,15 @@ pub struct AccountStatus {
     pub other_running: bool,
     /// Scheduled tasks under this root (read only).
     pub tasks: Vec<Task>,
+    /// Isolated folder path for Gemini CLI profiles (`GEMINI_CLI_HOME`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_dir: Option<String>,
+    /// Active Google account email for Gemini CLI profiles (from non-secret `google_accounts.json`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// Saved Gemini CLI chat sessions count in this profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_count: Option<u32>,
 }
 
 pub struct StatusInput<'a> {
@@ -73,7 +83,14 @@ pub struct StatusInput<'a> {
 
 pub fn build(inp: &StatusInput, procs: &dyn ProcessSource) -> Vec<AccountStatus> {
     // Claude's own folder and removed accounts too: their windows can run without being listed here.
-    let roots: Vec<_> = inp.accounts.iter().map(|a| a.data_dir.clone()).chain([inp.default_root.to_path_buf()]).chain(inp.state.removed.iter().cloned()).collect();
+    let roots: Vec<_> = inp
+        .accounts
+        .iter()
+        .filter(|a| !a.is_gemini())
+        .map(|a| a.data_dir.clone())
+        .chain([inp.default_root.to_path_buf()])
+        .chain(inp.state.removed.iter().cloned())
+        .collect();
     // A listing error means we cannot tell what runs: no account claims new sessions (nothing is written here).
     let listed = main_procs(procs, &roots, inp.default_root);
     let detect_failed = listed.is_err();
@@ -84,9 +101,11 @@ pub fn build(inp: &StatusInput, procs: &dyn ProcessSource) -> Vec<AccountStatus>
         .enumerate()
         .map(|(i, a)| {
             let mut s = one(inp, &running, i, a);
-            let own = real_path(&a.data_dir);
-            s.running = detect_failed || running.contains_key(&own);
-            s.other_running = detect_failed || running.keys().any(|r| *r != own);
+            if !a.is_gemini() {
+                let own = real_path(&a.data_dir);
+                s.running = detect_failed || running.contains_key(&own);
+                s.other_running = detect_failed || running.keys().any(|r| *r != own);
+            }
             s
         })
         .collect();
@@ -142,6 +161,46 @@ fn one(
     i: usize,
     a: &Account,
 ) -> AccountStatus {
+    if a.is_gemini() {
+        let email = accounts::gemini_email(a);
+        let same_login = accounts::same_login(inp.accounts, a).map(|o| o.name.clone());
+        let frame_key = format!("gemini-{}", a.id);
+        let frame = if same_login.is_some() {
+            frames::Frame { label: String::new(), side: Side::Off, ..default_frame(a, i) }
+        } else {
+            frames::read(&frames::frame_path(inp.config_dir, &frame_key))
+                .unwrap_or_else(|| default_frame(a, i))
+        };
+        let (session_count, newest) = accounts::gemini_sessions(a);
+        return AccountStatus {
+            id: a.id.clone(),
+            name: a.name.clone(),
+            kind: AccountKind::Gemini,
+            group: None,
+            label: frame.label,
+            color: frame.color,
+            solid: frame.solid,
+            side: frame.side,
+            resolved: email.is_some(),
+            same_login,
+            plan: Some("Gemini CLI".into()),
+            new_count: 0,
+            at: newest,
+            state: "no_data".into(),
+            source: Source::None,
+            is_default: false,
+            can_trash_folder: super::manage::is_lydra_folder(a, inp.accounts_dir, inp.default_root),
+            limits: vec![],
+            split: None,
+            use_next: false,
+            running: false,
+            other_running: false,
+            tasks: vec![],
+            data_dir: Some(a.data_dir.display().to_string()),
+            email,
+            session_count: Some(session_count),
+        };
+    }
     let uuid = accounts::uuid(a);
     let same_login = accounts::same_login(inp.accounts, a).map(|o| o.name.clone());
     // A frame belongs to a login. On a shared one it would give both accounts the same label, so each shows its name.
@@ -158,6 +217,7 @@ fn one(
     let mut s = AccountStatus {
         id: a.id.clone(),
         name: a.name.clone(),
+        kind: AccountKind::Claude,
         group: a.group.clone(),
         label: frame.label,
         color: frame.color,
@@ -180,6 +240,9 @@ fn one(
         running: false,
         other_running: false,
         tasks: tasks::list(&a.data_dir),
+        data_dir: None,
+        email: None,
+        session_count: None,
     };
     match band {
         Some(b) if b.state == LimitState::Ok => {
@@ -247,6 +310,7 @@ mod tests {
                     data_dir: d,
                     group: None,
                     color_slot: None,
+                    kind: AccountKind::Claude,
                 }
             })
             .collect();

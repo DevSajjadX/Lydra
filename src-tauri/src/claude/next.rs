@@ -1,4 +1,5 @@
 //! Which account to use next. Pure: it reads statuses and returns an index. No files, no clock.
+use super::accounts::AccountKind;
 use super::limits::LimitRow;
 use super::status::{AccountStatus, Source};
 
@@ -42,7 +43,7 @@ struct Cand {
 
 impl Cand {
     fn of(a: &AccountStatus) -> Option<Cand> {
-        if !a.resolved || a.same_login.is_some() || a.state != "ok" {
+        if a.kind != AccountKind::Claude || !a.resolved || a.same_login.is_some() || a.state != "ok" {
             return None;
         }
         let row = |kind: &str| a.limits.iter().find(|r: &&LimitRow| r.kind == kind);
@@ -85,6 +86,7 @@ mod tests {
             group: None,
             id: id.into(),
             name: id.into(),
+            kind: AccountKind::Claude,
             label: id.into(),
             color: "#2563eb".into(),
             solid: "#1e4fbc".into(),
@@ -104,6 +106,9 @@ mod tests {
             other_running: false,
             tasks: vec![],
             same_login: None,
+            data_dir: None,
+            email: None,
+            session_count: None,
         }
     }
 

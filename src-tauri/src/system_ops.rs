@@ -182,6 +182,60 @@ pub fn windows_command(
     Ok((program, data_dir_arg(spec).into_iter().collect()))
 }
 
+/// Shell command to launch Gemini CLI inside an isolated `GEMINI_CLI_HOME`.
+pub fn gemini_shell_command(data_dir: &Path) -> String {
+    let raw = data_dir.to_string_lossy();
+    let escaped = raw.replace('\'', "'\\''");
+    format!("GEMINI_CLI_HOME='{escaped}' gemini")
+}
+
+/// Opens a terminal window running Gemini CLI with `GEMINI_CLI_HOME` set to `data_dir`.
+pub fn open_gemini_terminal(data_dir: &Path) -> Result<(), String> {
+    if !data_dir.is_dir() {
+        std::fs::create_dir_all(data_dir)
+            .map_err(|e| format!("Could not prepare Gemini profile folder: {e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let cmd = gemini_shell_command(data_dir);
+        let as_str = cmd.replace('\\', "\\\\").replace('"', "\\\"");
+        let script = format!("tell application \"Terminal\"\nactivate\ndo script \"{as_str}\"\nend tell");
+        let status = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .status()
+            .map_err(|e| format!("Could not open Terminal for Gemini CLI: {e}"))?;
+        return status
+            .success()
+            .then_some(())
+            .ok_or_else(|| "Could not open Terminal for Gemini CLI.".into());
+    }
+    #[cfg(windows)]
+    {
+        let raw = data_dir.to_string_lossy().replace('"', "");
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "cmd", "/K", &format!("set GEMINI_CLI_HOME={raw} && gemini")])
+            .spawn()
+            .map(drop)
+            .map_err(|e| format!("Could not open terminal for Gemini CLI: {e}"))
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    {
+        let cmd = format!("{}; exec ${{SHELL:-sh}}", gemini_shell_command(data_dir));
+        for (term, args) in [
+            ("x-terminal-emulator", vec!["-e", "sh", "-lc", &cmd]),
+            ("gnome-terminal", vec!["--", "sh", "-lc", &cmd]),
+            ("konsole", vec!["-e", "sh", "-lc", &cmd]),
+            ("xterm", vec!["-e", "sh", "-lc", &cmd]),
+        ] {
+            if let Ok(mut child) = std::process::Command::new(term).args(args).spawn() {
+                std::thread::spawn(move || child.wait());
+                return Ok(());
+            }
+        }
+        Err("Could not find a terminal emulator to open Gemini CLI.".into())
+    }
+}
+
 /// `--user-data-dir=<root>`, or nothing for the default account.
 fn data_dir_arg(spec: &LaunchSpec) -> Option<String> {
     spec.user_data_dir.as_ref().map(|d| format!("--user-data-dir={}", d.display()))
@@ -228,5 +282,11 @@ mod tests {
             mac_open_args(&spec),
             ["-n", "-a", "Claude", "--args", "--user-data-dir=/data/work"]
         );
+    }
+
+    #[test]
+    fn gemini_shell_command_escapes_single_quotes() {
+        let cmd = gemini_shell_command(Path::new("/tmp/it's work/Gemini-a"));
+        assert_eq!(cmd, "GEMINI_CLI_HOME='/tmp/it'\\''s work/Gemini-a' gemini");
     }
 }

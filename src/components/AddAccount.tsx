@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import type { AccountKind } from "../types";
 import { useDirty } from "./Discard";
 import { Pane } from "./TwoPane";
 import { useMounted } from "./Views";
@@ -9,7 +10,7 @@ interface Props {
   /** No account uses Claude's own folder, so this one can. */
   defaultFree?: boolean;
   /** Resolves to an error line, or null when the account was added. */
-  onAdd: (name: string, defaultFolder: boolean) => Promise<string | null>;
+  onAdd: (name: string, defaultFolder: boolean, kind?: AccountKind) => Promise<string | null>;
   onDone: () => void;
   /** An error that ended after the form left the screen. */
   onStray?: (name: string, text: string) => void;
@@ -30,6 +31,7 @@ export function nameProblem(raw: string, names: string[]): string | null {
 export default function AddAccount({ names, defaultFree = false, onAdd, onDone, onStray }: Props) {
   const mounted = useMounted();
   const hint = useId();
+  const [kind, setKind] = useState<AccountKind>("claude");
   const [name, setName] = useState("");
   const [backendError, setBackendError] = useState<string | null>(null);
   const [ownFolder, setOwnFolder] = useState(names.length === 0);
@@ -44,7 +46,7 @@ export default function AddAccount({ names, defaultFree = false, onAdd, onDone, 
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    const err = await onAdd(name.trim(), defaultFree && ownFolder);
+    const err = kind === "gemini" ? await onAdd(name.trim(), false, "gemini") : await onAdd(name.trim(), defaultFree && ownFolder);
     // A form that left the screen must not close the one that may be open now.
     if (!mounted.current) {
       if (err) onStray?.(name.trim(), `${name.trim()}: ${err}`);
@@ -66,6 +68,13 @@ export default function AddAccount({ names, defaultFree = false, onAdd, onDone, 
         }
       >
         <div className="editor">
+          <div className="field">
+            <span>Tool</span>
+            <div className="segments" role="group" aria-label="Account tool">
+              <button type="button" aria-pressed={kind === "claude"} disabled={saving} onClick={() => { setKind("claude"); setBackendError(null); }}>Claude</button>
+              <button type="button" aria-pressed={kind === "gemini"} disabled={saving} onClick={() => { setKind("gemini"); setBackendError(null); }}>Gemini CLI</button>
+            </div>
+          </div>
           <label className="field">
             Name
             <input
@@ -83,8 +92,12 @@ export default function AddAccount({ names, defaultFree = false, onAdd, onDone, 
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void save(); } }}
             />
           </label>
-          <p className="hint dim" id={hint}>Up to 32 characters. You sign in inside Claude.</p>
-          {defaultFree && (
+          <p className="hint dim" id={hint}>
+            {kind === "gemini"
+              ? "Up to 32 characters. Opens in Terminal with its own isolated GEMINI_CLI_HOME folder."
+              : "Up to 32 characters. You sign in inside Claude."}
+          </p>
+          {kind === "claude" && defaultFree && (
             <div>
               <label className="check-row">
                 <input type="checkbox" checked={ownFolder} disabled={saving} aria-describedby={folderHint} onChange={(e) => setOwnFolder(e.target.checked)} />

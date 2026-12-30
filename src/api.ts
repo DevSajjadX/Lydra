@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AccountKind,
   AgentApp,
   AdoptedJob, ChannelBody, ChannelResult, ChannelsView, DaemonState, HubChannel, HubConfig, HubSource, HubJob, HubNote, LiveSession, Machine, MachinesView, Settings, SettingsPatch, SettingsView, StatusPayload, TrayPictures, JobSpec, ReviewOp, ToolsOp, SetupValue, SetupView } from "./types";
 
@@ -18,7 +19,8 @@ export const saveFrame = (id: string, color: string, label: string) =>
 /** Quits every running Claude window, syncs once, reopens them. Rejects with what did not quit. */
 export const restartAllClaude = () => invoke<void>("restart_all_claude");
 /** Creates the account and its data folder, or gives it Claude's own folder. Rejects with the line the form shows. */
-export const addAccount = (name: string, defaultFolder: boolean) => invoke<void>("add_account", { name, defaultFolder });
+export const addAccount = (name: string, defaultFolder: boolean, kind?: AccountKind) =>
+  invoke<void>("add_account", kind === "gemini" ? { name, defaultFolder: false, kind } : { name, defaultFolder });
 /** Saves the order of the accounts: every id, first to last. */
 export const reorderAccounts = (ids: string[]) => invoke<void>("reorder_accounts", { ids });
 /** Removes the account from Lydra. With trashFolder its folder (one Lydra made) moves to the Trash; never deleted for good. */

@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isolate, shownName, updatedText } from "../format";
 import { cronText, dateText } from "../hub";
 import type { AccountStatus, Task } from "../types";
-import { Chip, displayOrder, OpenButton, problemOf, SAME_LOGIN_NOTE, SIGN_IN_NOTE, signInNote } from "./Accounts";
+import { Chip, displayOrder, GEMINI_SAME_LOGIN_NOTE, GEMINI_SIGN_IN_NOTE, OpenButton, problemOf, SAME_LOGIN_NOTE, SIGN_IN_NOTE, signInNote } from "./Accounts";
 import FrameEditor from "./FrameEditor";
 import LimitRow from "./LimitRow";
 import MoveTo, { type GroupInfo } from "./MoveTo";
@@ -110,7 +110,8 @@ function useRemove({ a, off, asking, setAsking, removing, onRemove, onStray }: R
   };
 
   // Only a folder Lydra made and Claude's own can be added back.
-  const stays = `Its Claude folder stays on disk${a.canTrashFolder || a.isDefault ? ", so you can add it back" : ""}.`;
+  const toolName = a.kind === "gemini" ? "Gemini CLI" : "Claude";
+  const stays = `Its ${toolName} folder stays on disk${a.canTrashFolder || a.isDefault ? ", so you can add it back" : ""}.`;
   return {
     shown,
     button: (
@@ -194,9 +195,22 @@ function TaskList({ tasks, nowMs }: { tasks: Task[]; nowMs: number }) {
 }
 
 export default function AccountDetails({ a, nowMs, opening, openError, alone, sessions, onSessions, onOpen, onSaveFrame, onRemove, groups, canMove, onSetGroup, removing, moving, onStray, onEngaged, onEditing }: Props) {
+  const gemini = a.kind === "gemini";
   const [editing, setEditing] = useState(false);
   const [askRemove, setAskRemove] = useState(false);
   const [move, setMove] = useState({ engaged: false, confirm: false, naming: false });
+  const [copied, setCopied] = useState(false);
+  const geminiCmd = gemini && a.dataDir ? `GEMINI_CLI_HOME='${a.dataDir.replace(/'/g, "'\\''")}' gemini` : null;
+  const copyCmd = async () => {
+    if (!geminiCmd) return;
+    try {
+      await navigator.clipboard.writeText(geminiCmd);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard may be unavailable; command is still visible below.
+    }
+  };
   const editBtn = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
   useEffect(() => {
@@ -237,11 +251,12 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, se
         {(!a.resolved || a.sameLogin) && (
           <div>
             <p className="hot-text">{s!.text}</p>
-            {a.sameLogin && <p className="dim">{SAME_LOGIN_NOTE}</p>}
+            {a.sameLogin && <p className="dim">{gemini ? GEMINI_SAME_LOGIN_NOTE : SAME_LOGIN_NOTE}</p>}
+            {!a.resolved && gemini && <p className="dim">{GEMINI_SIGN_IN_NOTE}</p>}
             {note && <p className="dim">{SIGN_IN_NOTE}</p>}
           </div>
         )}
-        {a.state === "ok" ? (
+        {!gemini && (a.state === "ok" ? (
           <section aria-label="Limits">
             <h3>Limits</h3>
             <div className="box">
@@ -252,14 +267,44 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, se
           </section>
         ) : (
           a.resolved && !a.sameLogin && <p className={s?.cls === "hot" ? "hot-text" : "dim"}>{s?.text}</p>
-        )}
-        {(a.at != null || (a.state === "ok" && a.source === "history")) && (
+        ))}
+        {!gemini && (a.at != null || (a.state === "ok" && a.source === "history")) && (
           <div className="dim read-at">
             {a.state === "ok" && a.source === "history" && <p>From Claude's usage history · no reset times</p>}
             {a.at != null && <p>{updatedText(a.at, nowMs)}</p>}
           </div>
         )}
         <div className="box facts">
+          {gemini && (
+            <>
+              <div className="fact">
+                <span>Tool</span>
+                <span className="fact-value">Gemini CLI</span>
+              </div>
+              {a.email && (
+                <div className="fact">
+                  <span>Google account</span>
+                  <span className="fact-value">{a.email}</span>
+                </div>
+              )}
+              <div className="fact">
+                <span>Sessions</span>
+                <span className="fact-value">{a.sessionCount ? `${a.sessionCount} ${a.sessionCount === 1 ? "session" : "sessions"}` : "None yet"}</span>
+              </div>
+              {a.dataDir && (
+                <div className="fact">
+                  <span>Profile folder</span>
+                  <span className="fact-value mono">{a.dataDir}</span>
+                </div>
+              )}
+              {geminiCmd && (
+                <div className="fact">
+                  <span>Terminal command</span>
+                  <button type="button" className="btn fact-btn" onClick={() => void copyCmd()}>{copied ? "Copied" : "Copy command"}</button>
+                </div>
+              )}
+            </>
+          )}
           {sessions > 0 && (
             <button type="button" className="fact" onClick={onSessions}>
               <span>Running now</span>
@@ -282,6 +327,7 @@ export default function AccountDetails({ a, nowMs, opening, openError, alone, se
             </div>
           )}
         </div>
+        {geminiCmd && <pre className="log mono" tabIndex={0} role="region" aria-label="Gemini CLI command">{geminiCmd}</pre>}
         {remove.button}
       </div>
     </Pane>
